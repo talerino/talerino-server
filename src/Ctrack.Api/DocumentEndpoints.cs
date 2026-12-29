@@ -24,7 +24,7 @@ public static class DocumentEndpoints
     /// <summary>The file's name, percent-encoded. Not in the address: names of documents don't belong into logs.</summary>
     public const string NameHeader = "X-File-Name";
     public const string SearchPolicy = "document-search";
-    private const int MaxText = 500_000;
+    internal const int MaxText = 500_000;
 
     private static readonly Dictionary<string, string> LinkColumns = new()
     {
@@ -39,6 +39,7 @@ public static class DocumentEndpoints
                (d.deleted_at is null and app.can_edit_shared(d.owner_id, d.shared_account_id, d.community_id)) is true as "canEdit",
                app.can_delete_document(d.owner_id, d.community_id) as "canDelete",
                v.id as "versionId", v.no as "versionNo", v.file_name as "fileName", v.content_type as "contentType", v.bytes, d.source, (v.text_at is null) as "textMissing",
+               exists (select 1 from app.document_readings r where r.version_id = v.id and r.suggested is not null and r.settled_at is null) as suggested,
                coalesce((select json_agg(json_build_object('id', l.id, 'kind', case when l.account_id is not null then 'account' when l.entry_id is not null then 'entry'
                                                              when l.planned_id is not null then 'planned' when l.item_id is not null then 'item'
                                                              when l.project_line_id is not null then 'project-line' when l.offer_id is not null then 'offer' else 'project' end,
@@ -54,7 +55,7 @@ public static class DocumentEndpoints
         join lateral (select * from app.document_versions where document_id = d.id order by no desc limit 1) v on true
         """;
 
-    private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
+    internal static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
         Endpoints.Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), work));
 
     public static void MapDocumentEndpoints(this WebApplication app)
@@ -175,6 +176,8 @@ public static class DocumentEndpoints
                     """).P("title", b.Title.Trim(), NpgsqlDbType.Text).P("type", Text(b.Type), NpgsqlDbType.Text).P("party", Text(b.Party), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text)
                     .P("tags", tags, NpgsqlDbType.Array | NpgsqlDbType.Text).P("from", b.ValidFrom, NpgsqlDbType.Date).P("until", b.ValidUntil, NpgsqlDbType.Date)
                     .P("notice", b.ValidUntil is null ? null : b.NoticeDays, NpgsqlDbType.Integer).P("community", b.CommunityId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                // Saved with or without what the agent proposed: the person has decided.
+                if (n > 0) await DocumentReading.SettleAsync(c, t, id);
                 return n == 0 ? Results.NotFound() : Results.NoContent();
             });
         });
@@ -429,7 +432,7 @@ public static class DocumentEndpoints
         Cmd(c, t, $"insert into app.document_links (document_id, {LinkColumns[kind]}) values (@d, @r) on conflict do nothing")
             .P("d", document, NpgsqlDbType.Uuid).P("r", record, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
-    private static string ForSearch(string text) => text.Length > MaxText ? text[..MaxText] : text;
+    internal static string ForSearch(string text) => text.Length > MaxText ? text[..MaxText] : text;
 
     // The letters from U+00C0 to U+017F without marks. A table, because the containers carry no Unicode data (InvariantGlobalization),
     // and string.Normalize changes nothing there.
