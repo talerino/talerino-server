@@ -2,7 +2,7 @@
 Summary: Each service has its own database role; row-level security decides row access per user; entry details are a separate table so they can be hidden while amounts stay visible. Admins have no grants on financial data. End-to-end encryption is designed in and comes in phase 2.
 Code: db/migrations/0002_security.sql, 0003_ops.sql, 0004_inventory.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0013_community_ownership.sql, 0025_admin_operations.sql, 0029_security_fixes.sql, src/Ctrack.Core/Db.cs, src/Ctrack.DockerGate/
 Related: auth.md, admin.md, data-model.md
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 ## Database roles
 
@@ -44,6 +44,7 @@ Last updated: 2026-12-23
 - Stock movements are append-only for users (no update or delete grants).
 - Receipt scans (photos and OCR results): only the uploader, until applied. The worker, or the user's chosen local agent, can read the image and write the result; the admin has no access. With server OCR the image goes to the OCR provider; with a local agent it goes to that agent's computer (the owner's, possibly shared within a community).
 - Receipt agents: authenticated by a 256-bit token stored hashed; may only claim scans routed to them whose uploader they still serve (`app.agent_claim`), and submit results for scans they hold. Pairing codes are single-use, hashed, 15 minutes. Only the owner changes an agent's settings (RLS update policy). An agent's status and metrics are visible to the people it serves, so they carry counts and times only; error reasons are fixed phrases, never exception text that could quote a receipt. Photos and PDFs from other people are untrusted: size limits before decoding, and PDFs are opened in a separate process with limits for memory and time. See receipt-agent.md.
+- Documents read by an agent (0056): off until the person chooses one of their own agents; one that is shared with them is refused. The agent gets a file only while it holds it, and never its name or fields. The words and proposals are encrypted like the file's text; proposals are visible to the document's owner only, and change nothing before they save them. Status, log and audit hold no title or word.
 - Builds (versions.md): each owner sees the build of their own programs. The console sees how many computers run which build, as sums over everyone (`app.agent_builds()`, 0032), never whose, and not a program's text that doesn't look like a version. The server says its own build only to people who are signed in and to paired programs, not on `/health`: which holes are open would be easier to guess.
 - Plugins with storage of their own, such as the bank (plugins.md, bank-plugin.md): on the person's own computer, where the server never gets the key (`plugin_computers`, `plugin_questions`: own rows, nothing for the console), or in the plugin's container; opening it takes a file only that container has and a part only the database has (`plugin_boxes`, own row; the worker reads it, the console has nothing). The console sees that a source exists and how it is doing, not the bank.
 - Development sign-in (`/auth/dev`) exists only when `ASPNETCORE_ENVIRONMENT=Development` and `Auth:DevSignIn=true`; production runs neither.
@@ -108,7 +109,7 @@ Each plugin has a network of its own with the API and the worker (`plug-<id>`, n
 | Bug in an API endpoint | RLS still filters; tests cover the rules | same |
 | Admin console compromised | admin role has no financial grants (nor communities, agents, scans); separate DB for admin accounts; VPN only. Reaches Docker only through the gate: state, cleaned logs, restarts | same |
 | Docker gate compromised | the attacker is root on the server. Only the admin container can reach it; no packages, three fixed functions, no port, no way out | same: then see "Server root compromised" |
-| Agent token stolen | attacker can only read scans routed to that agent from then on; owner revokes it in one call | same |
+| Agent token stolen | attacker can only read scans routed to that agent from then on, and those of its owner's documents that are still to be read if that is switched on; owner revokes it in one call | same |
 | Database dump or backup leaked | backups encrypted with age; bank tokens AES-GCM encrypted by the worker | financial fields unreadable without users' keys |
 | Disk or file backup copied | documents are AES-GCM encrypted, their keys are in the database, wrapped with a key from `.env` | same |
 | Server root compromised | can read plaintext data | **cannot** read encrypted fields: keys never reach the server |

@@ -56,7 +56,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     public IReceiptModel Model => _model ?? throw new InvalidOperationException("The model is not started");
     public string ModelName => Path.GetFileNameWithoutExtension(External ? config.Llama.ExternalUrl : _running.Large ? Large.Model.Path : config.Llama.Model)!;
     public string? Device => IsRunning ? _server!.Device : null;
-    public string? Note => string.Join(' ', new[] { _graphicsNote, _largeNote, _downloadNote }.OfType<string>()) is { Length: > 0 } note ? note : null;
+    public string? Note => string.Join('\n', new[] { _graphicsNote, _largeNote, _downloadNote }.OfType<string>()) is { Length: > 0 } note ? note : null;
 
     private Plan Possible(ModelSettings s) => new(s.Threads ?? config.Llama.Threads, s.ContextSize ?? config.Llama.ContextSize,
         s.Graphics && !External && DateTime.UtcNow >= _noGraphicsBefore, s.Large && !External && DateTime.UtcNow >= _noLargeBefore && Large.IsHere(config));
@@ -184,7 +184,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
                 {
                     // The background service may not write into the folder: then only a person can.
                     Say(ex is UnauthorizedAccessException || ex is IOException and not LargeModel.NoRoomException && !CanWrite() ? NotHere
-                        : ex is LargeModel.NoRoomException ? $"{ex.Message} The standard model is used." : "The large model could not be downloaded yet; it is tried again. The standard model is used until then.");
+                        : ex is LargeModel.NoRoomException ? ex.Message : "The large model could not be downloaded yet; it is tried again. The standard model is used until then.");
                     log.WriteLine($"{DateTime.Now:HH:mm:ss} the large model was not downloaded ({ex.GetType().Name}); trying again in {DownloadPause.TotalMinutes:0} min");
                 }
                 await Task.Delay(DownloadPause, ct);

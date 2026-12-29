@@ -89,5 +89,5 @@ public sealed record LargeModel(string Name, ModelFile Model, ModelFile Projecto
     }
 
     /// <summary>The disk is too full for the rest of the file.</summary>
-    public sealed class NoRoomException() : IOException("There is not enough free disk space for the large model (about 7 GB).");
+    public sealed class NoRoomException() : IOException("There is not enough free disk space for the large model (about 7 GB). The standard model is used.");
 }

@@ -626,3 +626,9 @@ td .row.tight .chip { margin-left: 0; }
 .figure { font-size: 20px; }
 .w80 { width: 80px; } input.w110, th.w110 { width: 110px; } input.w80 { width: 80px; }
 select.fit, .combo.fit { width: auto; }
+
+/* What an agent proposes for a document, above its form. */
+.proposals { border: 1px solid var(--line); border-radius: 8px; background: var(--green-soft); padding: 12px 16px; display: grid; gap: 8px; }
+.proposals h3 { margin: 0; }
+.proposals p { margin: 0; }
+.proposals .row > span { overflow-wrap: anywhere; min-width: 0; }

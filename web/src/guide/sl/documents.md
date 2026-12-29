@@ -14,7 +14,15 @@ Odprite dokument in v polje **Oznake** vnesite eno ali več oznak, na primer »a
 
 ## Znova jo najdite
 
-Iskanje pregleda naslov, oznake in besedilo v datotekah PDF.
+Iskanje pregleda naslov, oznake in besedilo v datotekah PDF. Skenirani dokumenti in fotografije so slike brez besedila; prebere jih lahko vaš agent.
+
+## Dokumente naj prebere vaš agent
+
+Če imate na svojem računalniku povezanega agenta, ga v razdelku **Nastavitve**, **Agent - OCR** izberite kot bralnik dokumentov. Izberete lahko samo nove dokumente ali vse.
+
+Agent prebere skenirane datoteke in fotografije, da iskanje najde tudi njihove besede. Predlaga tudi naslov, vrsto, drugo stranko, datume in oznake. Taki dokumenti imajo na seznamu oznako **Predlogi**. Odprite dokument, preverite predloge, izberite **Uporabi** ali **Uporabi vse** in nato **Shrani**. Pred tem se nič ne spremeni.
+
+Datoteke gredo samo na vaš računalnik. Agent prebere prvih pet strani dokumenta.
 
 ## Pogodbe, ki potečejo
 

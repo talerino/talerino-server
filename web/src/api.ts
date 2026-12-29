@@ -202,8 +202,10 @@ export interface AgentStatus {
   state: string; version: string; os: string; arch: string; cpuCount: number; memoryTotalMb: number; model: string;
   threads: number; contextSize: number; maxImageSide: number; uptimeSeconds: number; read: number; failed: number;
   lastSeconds: number | null; lastError: string | null;
+  /** The graphics card in use, and what a person should know about the model. An older agent sends neither. */
+  device?: string | null; note?: string | null;
 }
-export interface AgentSettings { pollSeconds?: number | null; maxImageSide?: number | null; threads?: number | null; contextSize?: number | null; paused?: boolean | null }
+export interface AgentSettings { pollSeconds?: number | null; maxImageSide?: number | null; threads?: number | null; contextSize?: number | null; paused?: boolean | null; graphics?: boolean | null; model?: "standard" | "large" | null }
 export interface Agent {
   id: string; name: string; mine: boolean; owner: string; communityId: string | null; createdAt: string; lastSeenAt: string | null;
   version: string | null; revokedAt: string | null; settings: AgentSettings; settingsVersion: number; status: AgentStatus | null;
@@ -232,7 +234,13 @@ export interface Doc extends Home {
   source: "user" | "receipt";
   /** Nobody has looked for text in this file yet. */
   textMissing: boolean;
+  /** An agent has read it and proposes something that nobody has decided on. */
+  suggested: boolean;
 }
+export interface Suggestions { title: string | null; type: string | null; party: string | null; validFrom: string | null; validUntil: string | null; tags: string[] }
+export interface DocReading { status: "waiting" | "reading" | "read" | "failed" | null; error: string | null; readAt: string | null; canRead: boolean; suggestions: Suggestions | null }
+/** Who reads the person's own documents. */
+export interface DocReader { agentId: string | null; all: boolean; waiting: number; failed: number }
 export interface DocVersion { id: string; no: number; fileName: string; contentType: string; bytes: number; createdAt: string; addedBy: string | null }
 /** closed: why nothing can be stored now. "key": the server has no key for files; "backup": no backup holds them yet. */
 export interface DocStatus { maxFileBytes: number; quotaBytes: number; usedBytes: number; closed: "key" | "backup" | null }
