@@ -71,8 +71,9 @@ jobs:
             jq --arg u "$U" --arg m "$M" --arg p "$P" --arg h1 "$H1" --arg h2 "$H2" '.model.files=[{url:($u+"/"+$m),path:("model/"+$m),sha256:$h1},{url:($u+"/mmproj-F16.gguf"),path:("model/"+$p),sha256:$h2}]' agent/bundle.json > /tmp/b.json && cp /tmp/b.json agent/bundle.json
           fi
           agent/fetch-runtime.sh linux-x64 /tmp/agent
-          if [ "$S" != Qwen3-VL-2B ]; then jq '.llama.extraArgs=["--reasoning-budget","0"]' /tmp/agent/agent.json > /tmp/a.json && cp /tmp/a.json /tmp/agent/agent.json; fi
-          cat /tmp/agent/agent.json
+          if [ "$S" != Qwen3-VL-2B ]; then
+            jq -n --arg m "model/$M" --arg p "model/$P" '{serverUrl:"",token:"",llama:{model:$m,mmproj:$p,extraArgs:["--reasoning-budget","0"]}}' > /tmp/agent/agent.json
+          fi
       - name: Read them
         run: |
           mkdir /tmp/rows
