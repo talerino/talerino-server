@@ -2326,8 +2326,6 @@
  "Your agent could not read this document: {0}": "Vaš agent tega dokumenta ni mogel prebrati: {0}",
  "Have it read by the agent": "Naj ga prebere agent",
  "Suggestions from your agent": "Predlogi vašega agenta",
- "Use {0}: {1}": "Uporabi {0}: {1}",
- "Use all": "Uporabi vse",
  "Please check them. They are stored when you select Save.": "Preverite jih. Shranijo se, ko izberete Shrani.",
  "No graphics card that can be used was found; the processor is used.": "Ustrezna grafična kartica ni bila najdena; uporablja se procesor.",
  "The model could not run on the graphics card; the processor is used. It is tried again within an hour.": "Model na grafični kartici ni deloval; uporablja se procesor. Nov poskus bo v eni uri.",
@@ -2343,5 +2341,9 @@
  "The file is too large to be read (over 100 MB).": "Datoteka je prevelika za branje (več kot 100 MB).",
  "Reading took too long": "Branje je trajalo predolgo",
  "The PDF is damaged and could not be opened.": "PDF je poškodovan in ga ni bilo mogoče odpreti.",
- "The PDF is protected with a password; upload one without it.": "PDF je zaščiten z geslom; naložite različico brez gesla."
+ "The PDF is protected with a password; upload one without it.": "PDF je zaščiten z geslom; naložite različico brez gesla.",
+ "Accept {0}: {1}": "Sprejmi {0}: {1}",
+ "Accept": "Sprejmi",
+ "Accept all": "Sprejmi vse",
+ "Accepted": "Sprejeto"
 }

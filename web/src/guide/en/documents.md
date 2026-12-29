@@ -20,7 +20,7 @@ The search covers titles, tags and the text of PDF files. Scanned papers and pho
 
 If you have connected an agent on your computer, select it as the reader for documents under **Settings** and **Agent - OCR**. You can choose only new documents or all of them.
 
-The agent reads scanned files and photos so that the search finds their words. It also suggests a title, a type, the other party, dates and tags. The documents concerned are marked **Suggestions** in the list. Open one, check the suggestions, select **Use** or **Use all**, and then **Save**. Nothing is changed before that.
+The agent reads scanned files and photos so that the search finds their words. It also suggests a title, a type, the other party, dates and tags. The documents concerned are marked **Suggestions** in the list. Open one, check the suggestions, select **Accept** or **Accept all**, and then **Save**. Nothing is changed before that.
 
 The files are sent only to your own computer. The first five pages of a document are read.
 

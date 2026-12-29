@@ -52,7 +52,7 @@ Off until a person chooses one of their **own** agents under Settings › Agent 
 - `document_readings`: one row per version, with the state (waiting, reading, read, failed). A file is lent for an hour; after three interrupted tries it counts as failed. *Read again* starts anew.
 - **Words** go into `text_sealed` like those the browser finds, but only if there are none, or more than twice as many: the browser reads all pages of a PDF with text, the agent only the first five.
 - **Proposals** are encrypted like the text (`suggested`). Only what is worth asking about is kept: fields that are empty, a title that is still the file's name, tags the document hasn't got, in the person's own spelling. Values that the form would refuse are thrown away.
-- **Nothing changes by itself.** The panel shows the proposals above the form; *Use* puts one into the form, *Save* stores it. Saving, with or without them, or *Dismiss* settles them (`settled_at`). Only the owner sees them, also when the document is shared.
+- **Nothing changes by itself.** The panel shows the proposals above the form; *Accept* puts one into the form, *Save* stores it. Saving, with or without them, or *Dismiss* settles them (`settled_at`). Only the owner sees them, also when the document is shared.
 
 ## Pages
 

@@ -318,10 +318,10 @@ function FromAgent({ doc, now, onUse }: { doc: Doc; now: { title: string; type: 
       <h3>{t("Suggestions from your agent")}</h3>
       {rows.map(([label, value, what, used]) => (
         <div key={label} className="row between"><span><span className="muted small">{label}</span><br />{value}</span>
-          {used ? <span className="muted small">{t("Used")}</span> : <button type="button" className="small" aria-label={t("Use {0}: {1}", label, value)} onClick={() => onUse(what)}>{t("Use")}</button>}</div>
+          {used ? <span className="muted small">{t("Accepted")}</span> : <button type="button" className="small" aria-label={t("Accept {0}: {1}", label, value)} onClick={() => onUse(what)}>{t("Accept")}</button>}</div>
       ))}
       <div className="row">
-        <button type="button" className="small" disabled={rows.every((x) => x[3])} onClick={() => onUse(s)}>{t("Use all")}</button>
+        <button type="button" className="small" disabled={rows.every((x) => x[3])} onClick={() => onUse(s)}>{t("Accept all")}</button>
         <button type="button" className="small" disabled={dismiss.isPending} onClick={() => dismiss.mutate(undefined)}>{t("Dismiss")}</button>
       </div>
       <p className="muted small">{t("Please check them. They are stored when you select Save.")}</p>
