@@ -18,6 +18,12 @@ Izberite **Nov vnos** in določite, za kaj gre:
 
 Za popravek izberite vnos na seznamu. Če je bil medtem spremenjen na drugi napravi, vas {app} opozori in ničesar ne prepiše.
 
+## Nakupi na obroke
+
+Če vaša banka nakupe s kreditno kartico razdeli na obroke, na strani **Računi** pri kartici izberite **Obroki** in možnost vklopite. Vnesete lahko tudi strošek, ki ga banka zaračuna za posamezen obrok.
+
+Ko vnesete odhodek s to kartico, izberite število obrokov. {app} zapiše en vnos na mesec, vsak pa se upošteva od svojega datuma. Če pri enem obroku spremenite kategorijo ali opombo, se spremeni pri vseh. Z izbrisom enega obroka izbrišete celoten nakup.
+
 ## Kdo kaj vidi
 
 Na skupnem računu vsi vidijo znesek, da je stanje pravilno za vse. Z izbiro **Samo znesek** trgovina, kategorija in opomba ostanejo samo vaše. To je uporabno pri darilih.

@@ -181,6 +181,7 @@ export function Ledger() {
                         {e.details ? <b>{e.details.payee || (e.kind === "transfer" ? t("Transfer") : "—")}</b> : <i className="muted">{t("Private entry")}</i>}
                         {e.source !== "manual" && <span className="muted small"> {word(e.source)}</span>}
                         {e.refund && <span className="chip">{" "}{t("Refund")}</span>}
+                        {e.details?.instalmentNo && <div className="muted small">{t("Instalment {0} of {1}", e.details.instalmentNo, e.details.instalmentOf)}</div>}
                         {e.details?.note && <div className="muted small">{e.details.note}</div>}
                       </td>
                       {several && <td className="hide-sm muted">{accountName(e.accountId)}{e.toAccountId && t(" to {0}", accountName(e.toAccountId))}</td>}
@@ -250,7 +251,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   const remove = useAction(() => api.del(`/api/entries/${entry.id}`), entryKeys);
   return (
     <PanelForm title={t("Edit entry")} onClose={onClose} pending={save.isPending} wrong={formError} error={save.error ?? remove.error} deleting={remove.isPending} after={<Attached kind="entry" id={entry.id} />}
-      onDelete={() => { if (window.confirm(entry.loanPart ? t("Delete this instalment? Both entries, interest and principal, are deleted, and the instalment becomes due again.") : t("Delete this entry? The balance changes. The related receipt, stock and prices are also deleted."))) remove.mutate(undefined, { onSuccess: onClose }); }} onSubmit={() => {
+      onDelete={() => { if (window.confirm(entry.details?.instalmentOf ? t("Delete the whole purchase? All {0} instalments are deleted, including those already paid.", entry.details.instalmentOf) : entry.loanPart ? t("Delete this instalment? Both entries, interest and principal, are deleted, and the instalment becomes due again.") : t("Delete this entry? The balance changes. The related receipt, stock and prices are also deleted."))) remove.mutate(undefined, { onSuccess: onClose }); }} onSubmit={() => {
       const minor = parseMoney(amount);
       if (!minor || minor <= 0) return setFormError(amountProblem(amount, t("Enter an amount greater than zero, e.g. 12,50")));
       const toAmountMinor = arrivedIn ? parseMoney(arrived) : null;
@@ -261,6 +262,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
       save.mutate({ costCentres: parts, project, changedAt, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund },
         { onSuccess: onClose, onError: (e) => { if (e instanceof ApiError && e.status === 409) void Promise.all(entryKeys.map((queryKey) => qc.invalidateQueries({ queryKey }))); } });
     }}>
+      {entry.details?.instalmentNo && <p className="muted small">{t("Instalment {0} of {1}", entry.details.instalmentNo, entry.details.instalmentOf)}. {t("The amount and date change only for this instalment. All other changes apply to every instalment of this purchase.")}</p>}
       <div className="fields">
         <Field label={arrivedIn ? t("Left in {0}", entry.currency) : t("Amount")}><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required /></Field>
         {arrivedIn && <Field label={t("Amount received in {0}", arrivedIn)}><input inputMode="decimal" value={arrived} onChange={(e) => setArrived(e.target.value)} required /></Field>}
@@ -290,6 +292,22 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   );
 }
 
+/** What a purchase in instalments comes to, before it is saved. The server divides it in the same way (Instalments.cs). */
+function Instalments({ minor, count, feeMinor, currency, from }: { minor: number | null; count: number; feeMinor: number; currency: string; from: string }) {
+  if (!minor || minor < count) return null;
+  const each = Math.floor(minor / count);
+  const last = minor - each * (count - 1);
+  const [y, m] = from.split("-").map(Number);
+  const end = monthYear(shiftMonth(`${y}-${String(m).padStart(2, "0")}`, count - 1));
+  return (
+    <p className="muted small wide">
+      {last === each ? t("{0} × {1} every month, the last one in {2}.", count, money(each + feeMinor, currency), end)
+        : t("{0} × {1} every month, and a last instalment of {2} in {3}.", count - 1, money(each + feeMinor, currency), money(last + feeMinor, currency), end)}
+      {feeMinor > 0 && " " + t("Total {0}, including {1} in fees.", money(minor + feeMinor * count, currency), money(feeMinor * count, currency))}
+    </p>
+  );
+}
+
 function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   first: Account; writable: Account[]; accounts: Account[]; categories: Category[]; onAdded: (accountId: string, on: string) => void; onClose: () => void;
 }) {
@@ -309,6 +327,8 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const ofKind = kind === "income" && !refund ? "income" : "expense"; // a refund belongs to what was bought
   const [project, setProject] = useState<ProjectChoice>(noProject);
   const [costs, setCosts] = useState<Costs>(noCosts);
+  const [count, setCount] = useState(1);
+  const instalments = kind === "expense" && account.instalments ? count : 1;
   const [formError, setFormError] = useState("");
   // One id per entry: pressing Save again after a lost connection finds the first one instead of adding another.
   const [id] = useState(() => crypto.randomUUID());
@@ -327,6 +347,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     if (kind === "transfer" && !targets.some((a) => a.id === toAccount)) return setFormError(t("Select the target account of the transfer"));
     const toAmountMinor = other ? parseMoney(arrived ?? suggested) : null;
     if (other && (!toAmountMinor || toAmountMinor <= 0)) return setFormError(amountProblem(arrived ?? suggested, t("Enter the amount received in {0}", other)));
+    if (minor < instalments) return setFormError(t("The amount is too small for this number of instalments"));
     const parts = kind === "transfer" ? [] : readCosts(costs, minor);
     if (typeof parts === "string") return setFormError(parts);
     setFormError("");
@@ -335,7 +356,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         costCentres: parts, project: kind === "transfer" ? null : project, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
-        payee: payee || null, note: note || null, refund,
+        payee: payee || null, note: note || null, refund, instalments: instalments > 1 ? instalments : null,
       },
       { onSuccess: () => onAdded(account.id, on) },
     );
@@ -351,7 +372,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
       {account.source && <p className="muted small">{t("Payments of this account are imported from the bank. Record here only payments that the bank has not booked yet or does not report. They are matched later.")}</p>}
       <div className="fields">
         <Field label={t("Amount")}><input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus /></Field>
-        <Field label={t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
+        <Field label={instalments > 1 ? t("Date of the first instalment") : t("Date")}><input type="date" value={on} onChange={(e) => setOn(e.target.value)} required /></Field>
         <Field label={kind === "income" ? t("Target account") : t("From account")}>
           <Choose value={account.id} onChange={(e) => {
             setAccountId(e.target.value);
@@ -363,6 +384,15 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
             {writable.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Choose>
         </Field>
+        {kind === "expense" && account.instalments && <>
+          <Field label={t("Payment")}>
+            <Choose value={String(count)} onChange={(e) => setCount(Number(e.target.value))}>
+              <option value="1">{t("In full")}</option>
+              {Array.from({ length: 59 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{t("{0} instalments", n)}</option>)}
+            </Choose>
+          </Field>
+          {instalments > 1 && <Instalments minor={parseMoney(amount)} count={instalments} feeMinor={account.instalmentFeeMinor} currency={account.currency} from={on} />}
+        </>}
         {kind === "transfer" ? (
           <Field label={t("To account")}>
             <Choose value={toAccount} onChange={(e) => { setToAccount(e.target.value); setArrived(null); }}>

@@ -84,8 +84,9 @@ export interface Account extends Home {
   role: string; defaultVisibility: Visibility; balanceMinor: number; communityRole: string; openingMinor: number;
   /** balanceMinor is today's; this one is with the entries dated ahead, null when there are none. */ laterMinor: number | null;
   /** Its payments come by themselves, such as from a bank, through one's own connection or somebody else's. */ source: "mine" | "other" | null; archived: boolean;
+  /** A card on which purchases can be paid in instalments, and what the bank charges for each. */ instalments: boolean; instalmentFeeMinor: number;
 }
-export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null }
+export interface EntryDetails { categoryId: string | null; payee: string | null; note: string | null; tags: string[]; cardId: string | null; instalmentNo?: number | null; instalmentOf?: number | null }
 export interface Entry {
   id: string; kind: "expense" | "income" | "transfer"; occurredOn: string; amountMinor: number | null; currency: string;
   accountId: string; toAccountId: string | null; createdBy: string; visibility: Visibility; source: string;

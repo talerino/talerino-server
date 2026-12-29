@@ -1,8 +1,8 @@
 # Data model
 Summary: Ledger of entries per account, with an entry split into a row everyone on the account sees (amount, date, author) and a details row that row-level security can hide. Money is integer minor units.
-Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0016_projects.sql, 0017_project_links.sql, 0011_user_defaults.sql, 0012_location_types.sql
+Code: db/migrations/0001_core.sql, db/migrations/0003_ops.sql, db/migrations/0004_inventory.sql, 0005_receipt_scanning.sql, 0006_communities.sql, 0007_receipt_agents.sql, 0008_agent_status.sql, 0009_review_fixes.sql, 0010_planned_costs.sql, 0013_community_ownership.sql, 0014_defaults_currencies.sql, 0015_purchase_lists.sql, 0016_projects.sql, 0017_project_links.sql, 0011_user_defaults.sql, 0012_location_types.sql, 0055_card_instalments.sql, src/Ctrack.Api/Instalments.cs
 Related: security-privacy.md, integrations.md
-Last updated: 2026-12-22
+Last updated: 2026-12-29
 
 ## Tables (schema `app`)
 
@@ -41,6 +41,17 @@ Last updated: 2026-12-22
 - Balance = `opening_minor` + income − expenses − transfers out + transfers in (`coalesce(to_amount_minor, amount_minor)`). Virtual envelopes are separate accounts, so the sum over all accounts is net worth with no double counting.
 - Stock quantities are `numeric(12,3)` in the product's unit; price comparison converts g/ml to kg/l (`app.base_factor`).
 - Each account has one currency. Totals across currencies are converted when they are shown, never stored: exchange-rates.md.
+
+## Instalments
+
+A purchase on a credit card that the bank divides into instalments (0055). `accounts.instalments` switches it on for a card, `instalment_fee_minor` is what the bank charges for each.
+
+- `POST /api/entries` with `instalments: n` writes n expenses, one a month from the given day (short months: their last day). The amounts are equal, the last one takes the cents that are left, and the fee is in each. Nothing else is stored: the balance, reports, forecasts and matching with a bank statement treat them like any entry dated ahead. So the spending counts month by month, not on the day of the purchase, and what is still to come is in `laterMinor`.
+- `entry_details.instalment_plan` (the id of the first one), `instalment_no` and `instalment_of` say what belongs together. They are details: who sees only the amount doesn't learn that it is an instalment.
+- Changing one changes contact, category, note, visibility, project and the shares of cost centres of all; the amount and the date only of that one. Deleting one deletes all.
+- Amounts of cost centres are divided among the instalments (`Instalments.SplitParts`), never more than an instalment has.
+
+Not built: paying off the rest early, instalments for a scanned receipt or a planned cost.
 
 ## Days
 

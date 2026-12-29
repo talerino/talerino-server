@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Credit cards: a purchase can be divided into monthly instalments, with the fee your bank charges for each. Switch it on under Accounts, with *Instalments* on the card.
 - A user guide in the app, in English and Slovenian. The question mark at the top of each page opens the chapter for that page.
 - Planned costs: *Overdue* counts every missed payment, and a long overdue daily cost no longer shortens the forecast for the next 12 months. The Overview says when a rate is old.
 - Analytics: a completed custom period is compared with the same number of days before it. Overview: a month in which more was refunded than spent is drawn below the line, and screen readers get the figures.

@@ -2264,5 +2264,34 @@
  "Chapters": "Poglavja",
  "Chapter": "Poglavje",
  "Next chapter": "Naslednje poglavje",
- "Help for this page": "Pomoč za to stran"
+ "Help for this page": "Pomoč za to stran",
+ "Instalments": "Obroki",
+ "Purchases on this card can be paid in instalments": "Nakupe s to kartico je mogoče plačati na obroke",
+ "Fee for each instalment": "Strošek posameznega obroka",
+ "When you record an expense on this card, you can then choose the number of instalments. Expenses already recorded do not change.": "Pri vnosu odhodka s to kartico lahko nato izberete število obrokov. Že vneseni odhodki se ne spremenijo.",
+ "Instalment {0} of {1}": "{0}. obrok od {1}",
+ "Delete the whole purchase? All {0} instalments are deleted, including those already paid.": {
+  "one": "Želite izbrisati celoten nakup? Izbrisan bo {0} obrok, tudi če je že plačan.",
+  "two": "Želite izbrisati celoten nakup? Izbrisana bosta oba obroka, tudi že plačani.",
+  "few": "Želite izbrisati celoten nakup? Izbrisani bodo vsi {0} obroki, tudi že plačani.",
+  "other": "Želite izbrisati celoten nakup? Izbrisanih bo vseh {0} obrokov, tudi že plačani."
+ },
+ "The amount and date change only for this instalment. All other changes apply to every instalment of this purchase.": "Znesek in datum se spremenita samo pri tem obroku. Vse druge spremembe veljajo za vse obroke tega nakupa.",
+ "The amount is too small for this number of instalments": "Znesek je premajhen za to število obrokov",
+ "Date of the first instalment": "Datum prvega obroka",
+ "Payment": "Plačilo",
+ "In full": "V celoti",
+ "{0} instalments": {
+  "one": "{0} obrok",
+  "two": "{0} obroka",
+  "few": "{0} obroki",
+  "other": "{0} obrokov"
+ },
+ "{0} × {1} every month, the last one in {2}.": "{0} × {1} vsak mesec, zadnji obrok: {2}.",
+ "{0} × {1} every month, and a last instalment of {2} in {3}.": "{0} × {1} vsak mesec, nato zadnji obrok {2} ({3}).",
+ "Total {0}, including {1} in fees.": "Skupaj {0}, od tega {1} stroškov.",
+ "Only an expense can be paid in instalments": "Na obroke je mogoče plačati samo odhodek",
+ "Choose between 2 and 60 instalments": "Izberite od 2 do 60 obrokov",
+ "This account does not offer payment in instalments": "Ta račun ne omogoča plačila na obroke",
+ "The fee cannot be negative": "Strošek ne sme biti negativen"
 }

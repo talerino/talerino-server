@@ -16,7 +16,7 @@ import { Empty, ErrorText, Field, Loading, Money, Section, ShareSelect, useActio
 import { t, tx } from "../t";
 import { word } from "../words";
 
-type Open = { kind: "new" } | { kind: "sharing" | "opening" | "stop" | LoanAction; id: string };
+type Open = { kind: "new" } | { kind: "sharing" | "opening" | "instalments" | "stop" | LoanAction; id: string };
 
 export function Accounts() {
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => api.get<Account[]>("/api/accounts") });
@@ -34,6 +34,7 @@ export function Accounts() {
         open?.kind === "new" ? <NewAccount onClose={close} />
           : !chosen || !open ? null
           : open.kind === "sharing" ? <Sharing account={chosen} onClose={close} />
+          : open.kind === "instalments" ? <InstalmentSettings account={chosen} onClose={close} />
           : open.kind === "opening" ? <Opening account={chosen} onClose={close} />
           : open.kind === "stop" ? <Stop account={chosen} onClose={close} />
           : <LoanPanel account={chosen} what={open.kind} onClose={close} onReplaced={(names) => setReplaced({ id: chosen.id, names })} />
@@ -62,6 +63,7 @@ export function Accounts() {
                     <div className="row manage">
                       <button type="button" className="small" aria-label={t("Sharing of {0}", a.name)} onClick={() => setOpen({ kind: "sharing", id: a.id })}>{t("Sharing")}</button>
                       {a.role === "owner" && <button type="button" className="small" aria-label={t("{0} of {1}", openingName(a), a.name)} onClick={() => setOpen({ kind: "opening", id: a.id })}>{openingName(a)}</button>}
+                      {a.type === "credit" && <button type="button" className="small" aria-label={t("{0} of {1}", t("Instalments"), a.name)} onClick={() => setOpen({ kind: "instalments", id: a.id })}>{t("Instalments")}</button>}
                       {a.role === "owner" && <button type="button" className="small" aria-label={t("Deactivate or delete {0}", a.name)} onClick={() => setOpen({ kind: "stop", id: a.id })}>{t("Deactivate or delete")}</button>}
                     </div>
                   )}
@@ -212,6 +214,28 @@ function Opening({ account, onClose }: { account: Account; onClose: () => void }
         <Field label={sign < 0 ? t("What was the outstanding amount before the first entry?") : t("Balance before the first entry")} wide><input inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} required /></Field>
       </div>
       <p className="muted small">{t("All balances of this account change by the same amount.")}</p>
+    </PanelForm>
+  );
+}
+
+/** Whether purchases on a card can be paid in instalments. */
+function InstalmentSettings({ account, onClose }: { account: Account; onClose: () => void }) {
+  const [on, setOn] = useState(account.instalments);
+  const [fee, setFee] = useState(account.instalmentFeeMinor ? minorToInput(account.instalmentFeeMinor) : "");
+  const [wrong, setWrong] = useState("");
+  const save = useAction((b: object) => api.put(`/api/accounts/${account.id}/instalments`, b), [["accounts"]]);
+  return (
+    <PanelForm title={`${t("Instalments")}, ${account.name}`} label={t("Instalments")} onClose={onClose} pending={save.isPending} wrong={wrong} error={save.error} onSubmit={() => {
+      const feeMinor = on && fee.trim() ? parseMoney(fee) : 0;
+      if (feeMinor === null || feeMinor < 0) return setWrong(amountProblem(fee));
+      setWrong("");
+      save.mutate({ instalments: on, feeMinor }, { onSuccess: onClose });
+    }}>
+      <div className="fields">
+        <label className="check wide"><input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} />{t("Purchases on this card can be paid in instalments")}</label>
+        {on && <Field label={t("Fee for each instalment")} wide><input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="0,00" /></Field>}
+      </div>
+      <p className="muted small">{t("When you record an expense on this card, you can then choose the number of instalments. Expenses already recorded do not change.")}</p>
     </PanelForm>
   );
 }
