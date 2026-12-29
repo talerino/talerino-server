@@ -81,7 +81,7 @@ public static class Instalments
             from app.entry_details f where f.entry_id = @id and d.entry_id = any (@ids)
             """).P("id", entry, NpgsqlDbType.Uuid).P("ids", ids, NpgsqlDbType.Array | NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
         foreach (var row in rows)
-            await Endpoints.BelongsAsync(c, t, (Guid)row["id"]!, b.CostCentres is null ? null : Share(b.CostCentres, b.AmountMinor, (long)row["minor"]!), b.Project);
+            await Endpoints.BelongsAsync(c, t, (Guid)row["id"]!, b.CostCentres is null ? null : Share(b.CostCentres, b.AmountMinor, (long)row["minor"]!), b.Project, b.Event);
     }
 
     /// <summary>The same shares of another amount.</summary>

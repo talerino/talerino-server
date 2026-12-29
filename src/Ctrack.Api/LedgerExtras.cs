@@ -15,7 +15,7 @@ public sealed record CategoryEditBody(string Name, string? Group, Guid? Communit
 /// <param name="ChangedAt">The state the person was looking at. When the entry has changed since, nothing is saved. Null: a page from before this was asked.</param>
 /// <param name="CostCentres">Null: they stay as they are. The same with Project.</param>
 public sealed record EntryEditBody(DateOnly OccurredOn, long AmountMinor, string? Visibility, Guid? CategoryId, string? Payee, string? Note, long? ToAmountMinor = null, bool? Refund = null,
-    DateTime? ChangedAt = null, CostPart[]? CostCentres = null, EntryProjectBody? Project = null);
+    DateTime? ChangedAt = null, CostPart[]? CostCentres = null, EntryProjectBody? Project = null, EntryEventBody? Event = null);
 
 /// <summary>Endpoints the web app needs besides the ledger basics: categories, recent entries, cash flow, sign-in options.</summary>
 public static class LedgerExtras
@@ -111,7 +111,7 @@ public static class LedgerExtras
                 // A receipt behind the entry follows its date, so price history gets the right day too.
                 await Cmd(c, t, "update app.receipts set purchased_on = @on where entry_id = @id")
                     .P("on", b.OccurredOn, NpgsqlDbType.Date).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
-                await Endpoints.BelongsAsync(c, t, id, b.CostCentres, b.Project);
+                await Endpoints.BelongsAsync(c, t, id, b.CostCentres, b.Project, b.Event);
                 await Instalments.FollowAsync(c, t, id, b);
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.update", id.ToString());
                 return Results.NoContent();

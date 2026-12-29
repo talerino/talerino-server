@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { api, type Project, type ProjectDetail, type ProjectLine, type ProjectSpending } from "../api";
 import { BudgetBar } from "../budget";
 import { Attached } from "../documents";
+import { EventsOf } from "../events";
 import { date, decimal, money, today } from "../format";
 import { Icon } from "../icons";
 import { Pager, usePages } from "../paging";
@@ -69,6 +70,7 @@ export function ProjectPage() {
           {canEdit && <NewSection project={p.id} />}
         </div>
         <Spending project={p} lines={lines} spending={spending} canEdit={canEdit} onAdd={() => setOpen({ form: "spending" })} />
+        <EventsOf kind="project" id={p.id} canAdd={canEdit} />
         <Attached kind="project" id={p.id} community={p.communityId} />
       </Split>
     </main>

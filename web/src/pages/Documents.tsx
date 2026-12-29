@@ -1,4 +1,5 @@
 import { Choose } from "../Choose";
+import { useEvents } from "../events";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -18,7 +19,7 @@ type View = "all" | "expiring" | "receipts" | "bin";
 const heads: Record<View, string> = { all: t("Documents"), expiring: t("Expiring documents"), receipts: t("Receipts"), bin: t("Bin") };
 const none: Doc[] = [];
 const suggestedTypes = [t("Contract"), t("Invoice"), t("Warranty"), t("Insurance"), t("Instructions"), t("Certificate"), t("Minutes")];
-const kinds: Record<RecordLink, string> = { account: t("Accounts"), entry: t("Entries"), planned: t("Planned costs"), item: t("Assets"), project: t("Projects"), "project-line": t("Project lines"), offer: t("Offers") };
+const kinds: Record<RecordLink, string> = { account: t("Accounts"), entry: t("Entries"), planned: t("Planned costs"), item: t("Assets"), project: t("Projects"), "project-line": t("Project lines"), offer: t("Offers"), event: t("Events") };
 /** What a line or an offer is about is its project. */
 const subject = (kind: RecordLink) => (kind === "project-line" || kind === "offer" ? "project" : kind);
 const keys = [["documents"]];
@@ -336,8 +337,9 @@ function LinkTo({ doc }: { doc: Doc }) {
   const planned = useQuery({ queryKey: ["planned"], queryFn: () => api.get<Planned[]>("/api/planned") });
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
+  const events = useEvents();
   const link = useAction(([kind, recordId]: string[]) => api.post(`/api/documents/${doc.id}/links`, { kind, recordId }), keys);
-  const groups: [RecordLink, { id: string; name: string }[] | undefined][] = [["account", accounts.data], ["item", items.data], ["planned", planned.data], ["project", projects.data]];
+  const groups: [RecordLink, { id: string; name: string }[] | undefined][] = [["account", accounts.data], ["item", items.data], ["planned", planned.data], ["project", projects.data], ["event", events.data?.map((e) => ({ id: e.id, name: e.title }))]];
   return (
     <>
       <Field label={t("Attach to")}>

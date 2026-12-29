@@ -1,30 +1,31 @@
 import { Choose } from "../Choose";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "../api";
 import { addDays, date, dateTime, money, monthYear, shiftMonth, thisMonth, today } from "../format";
 import { Icon } from "../icons";
-import { PageHead, PanelCard, Split } from "../panel";
+import { NewButton, PageHead, PanelCard, Split } from "../panel";
 import { ErrorText, Field, Loading, useAction, useCommunities } from "../ui";
 import { usePlugins } from "../plugins";
 import { Picker } from "../Picker";
 import { language, t, tx } from "../t";
 
-type Kind = "planned" | "loan" | "source" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
-interface Day { kind: Kind; id: string; on: string; title: string; minor: number | null; currency: string | null; communityId: string | null; mine: boolean }
-type Group = "payments" | "documents" | "warranties" | "food" | "projects" | "plugins";
+type Kind = "event" | "planned" | "loan" | "source" | "document" | "notice" | "warranty" | "food" | "project-start" | "project-end" | "plugin";
+interface Day { kind: Kind; id: string; on: string; title: string; minor: number | null; currency: string | null; communityId: string | null; mine: boolean;
+  /** The event a planned cost belongs to, or its own id. */ eventId: string | null; at: string | null; until: string | null; endsAt: string | null; place: string | null; done: boolean }
+type Group = "events" | "payments" | "documents" | "warranties" | "food" | "projects" | "plugins";
 
 const groups: [Group, string, Kind[]][] = [
-  ["payments", t("Payments"), ["planned", "loan", "source"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
+  ["events", t("Events"), ["event"]], ["payments", t("Payments"), ["planned", "loan", "source"]], ["documents", t("Documents"), ["document", "notice"]], ["warranties", t("Warranties"), ["warranty"]],
   ["food", t("Food"), ["food"]], ["projects", t("Projects"), ["project-start", "project-end"]], ["plugins", t("Plugins"), ["plugin"]],
 ];
 const groupOf = (kind: Kind) => groups.find(([, , kinds]) => kinds.includes(kind))![0];
 /** What a date means, where the name alone doesn't say it. */
 const means: Record<Kind, string> = {
-  planned: "", loan: t("instalment"), source: t("approve access again"), document: t("ends"), notice: t("notice deadline"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("target date"), plugin: "",
+  event: "", planned: "", loan: t("instalment"), source: t("approve access again"), document: t("ends"), notice: t("notice deadline"), warranty: t("warranty ends"), food: t("best before"), "project-start": t("starts"), "project-end": t("target date"), plugin: "",
 };
-const linkOf = (d: Day) => d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
+const linkOf = (d: Day) => d.kind === "event" ? `/events?open=${d.id}` : d.kind === "planned" || d.kind === "loan" ? "/planned" : d.kind === "document" || d.kind === "notice" ? `/documents?open=${d.id}`
   : d.kind === "warranty" ? "/inventory" : d.kind === "food" ? "/consumables" : d.kind === "plugin" ? "/settings/plugins" : d.kind === "source" ? "/accounts" : `/projects/${d.id}`;
 
 /** Monday first. */
@@ -32,8 +33,9 @@ const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).to
 const weekday = (day: string) => (new Date(`${day}T00:00:00`).getDay() + 6) % 7;
 const longDay = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString(language(), { weekday: "long" });
 
-/** Every date the app knows, by month. Made of what is entered elsewhere: nothing is added here. */
+/** Every date the app knows, by month: events, and what is entered elsewhere. */
 export function Calendar() {
+  const openPage = useNavigate();
   const [month, setMonth] = useState(thisMonth());
   const [off, setOff] = useState<Group[]>([]);
   const [whose, setWhose] = useState("");
@@ -47,11 +49,12 @@ export function Calendar() {
   const days = useQuery({ queryKey: ["calendar", from, to], queryFn: () => api.get<Day[]>(`/api/calendar?from=${from}&to=${to}`), placeholderData: keepPreviousData, staleTime: 0 });
 
   const shown = groups.filter(([id]) => id !== "plugins" || usesPlugins);
-  const all = (days.data ?? []).filter((d) => !off.includes(groupOf(d.kind)) && (!whose || (whose === "me" ? d.communityId === null : d.communityId === whose)));
-  const on = (day: string) => all.filter((d) => d.on === day);
-  const listed = [...new Set(all.map((d) => d.on))].filter((d) => d >= first && d <= last);
+  // The expected cost of an event is shown with the event, unless events are hidden.
+  const all = (days.data ?? []).filter((d) => !off.includes(groupOf(d.kind)) && !(d.kind === "planned" && d.eventId && !off.includes("events")) && (!whose || (whose === "me" ? d.communityId === null : d.communityId === whose)));
+  const on = (day: string) => all.filter((d) => d.on <= day && (d.until ?? d.on) >= day);
   const grid: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) grid.push(d);
+  const listed = grid.filter((d) => d >= first && d <= last && on(d).length > 0);
   const go = (m: string) => { setMonth(m); setPanel((p) => (p === "feed" ? p : null)); };
   const close = () => setPanel(null);
 
@@ -64,10 +67,12 @@ export function Calendar() {
           <button type="button" aria-label={t("Next month")} onClick={() => go(shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
         </div>
         <button type="button" onClick={() => setPanel("feed")}>{t("Add to phone calendar")}</button>
+        <NewButton onClick={() => void openPage(`/events?new=1${panel && panel !== "feed" ? `&on=${panel}` : ""}`)}>{t("New event")}</NewButton>
       </PageHead>
       <Split id={panel ?? ""} onClose={close} panel={panel === "feed" ? <Feed onClose={close} /> : panel && (
         <PanelCard title={`${longDay(panel)}, ${date(panel)}`} label={date(panel)} onClose={close}>
           {on(panel).length ? <Dates days={on(panel)} /> : <p className="muted">{t("No dates on this day.")}</p>}
+          <div className="row"><Link className="btn small" to={`/events?new=1&on=${panel}`}>{t("Add event")}</Link></div>
         </PanelCard>
       )}>
         <div className="fields">
@@ -93,7 +98,7 @@ export function Calendar() {
                       <td key={day} className={`${day < first || day > last ? "out" : ""}${day === today() ? " today" : ""}${panel === day ? " selected" : ""}`}>
                         <button type="button" className="calday" aria-label={here.length ? t("{0}, {1} dates", date(day), here.length) : date(day)} onClick={() => setPanel(day)}>
                           <span className="no">{Number(day.slice(8))}</span>
-                          {here.slice(0, here.length > 3 ? 2 : 3).map((d) => <span key={d.kind + d.id} className={`calitem ${groupOf(d.kind)}`}>{d.title}</span>)}
+                          {here.slice(0, here.length > 3 ? 2 : 3).map((d) => <span key={d.kind + d.id} className={`calitem ${groupOf(d.kind)}${d.done ? " done" : ""}`}>{d.at && d.on === day ? `${d.at} ` : ""}{d.title}</span>)}
                           {here.length > 3 && <span className="muted small">{t("{0} more", here.length - 2)}</span>}
                         </button>
                       </td>
@@ -111,12 +116,16 @@ export function Calendar() {
               </section>
             )) : <p className="empty">{t("No dates in this month.")}</p>}
           </div>
-          <p className="muted small">{t("These dates are taken from planned costs, loans, documents, warranties, stock and projects. Edit them there.")}</p>
+          <p className="muted small">{t("Apart from events, these dates are taken from planned costs, loans, documents, warranties, stock and projects. Edit them there.")}</p>
         </>}
       </Split>
     </main>
   );
 }
+
+/** What the name alone doesn't say: what the date means, or an event's time and place. */
+const about = (d: Day) => d.kind !== "event" ? means[d.kind]
+  : [d.at && `${d.at}${d.endsAt ? ` – ${d.endsAt}` : ""}`, d.until && d.until !== d.on && `${date(d.on)} – ${date(d.until)}`, d.place, d.done && t("Done")].filter(Boolean).join(" · ");
 
 function Dates({ days }: { days: Day[] }) {
   return (
@@ -124,7 +133,7 @@ function Dates({ days }: { days: Day[] }) {
       {days.map((d) => (
         <li key={d.kind + d.id}>
           <span className={`dot ${groupOf(d.kind)}`} aria-hidden="true" />
-          <span className="what"><Link to={linkOf(d)}>{d.title}</Link>{means[d.kind] && <span className="muted small">{means[d.kind]}</span>}</span>
+          <span className="what"><Link to={linkOf(d)}>{d.title}</Link>{about(d) && <span className="muted small">{about(d)}</span>}</span>
           {d.minor !== null && <span className="num">{money(d.minor, d.currency ?? undefined)}</span>}
         </li>
       ))}

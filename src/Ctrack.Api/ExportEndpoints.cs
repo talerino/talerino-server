@@ -69,6 +69,12 @@ public static class ExportEndpoints
             select c.name as "costCentre", s.occurred_on as date, s.minor * 0.01 as amount, c.currency::text as currency, s.part as "partOfPayment", s.paid_by as "paidBy", s.contact, s.category, s.account, c.archived
             from app.cost_centres c left join lateral app.cost_centre_spending(c.id, '-infinity', 'infinity') s on true where own(c) order by c.name, c.id, s.occurred_on, s.entry_id
             """),
+        ("events", """
+            select e.title, e.starts_on as "startsOn", e.starts_at as "startsAt", e.ends_on as "endsOn", e.ends_at as "endsAt", e.interval_unit as "repeatUnit", e.interval_count as "repeatEvery", e.repeat_until as "repeatUntil",
+                   e.place, e.who, e.note, p.name as project, i.name as asset, r.expected_minor * 0.01 as "expectedCost", r.currency::text as currency,
+                   (select string_agg(m.on_date::text, ', ' order by m.on_date) from app.event_marks m where m.event_id = e.id and m.state = 'done') as "doneOn"
+            from app.events e left join app.projects p on p.id = e.project_id left join app.items i on i.id = e.item_id left join app.recurring_costs r on r.event_id = e.id and r.active where own(e) order by e.starts_on, e.id
+            """),
         ("loans", """
             select a.name as loan, a.currency::text as currency, app.loan_owed(a.id) * 0.01 as owed, t.kind, r.valid_from as "rateFrom", r.rate as "ratePerYear", p.first_due as "nextDue", p.last_due as "lastDue"
             from app.loan_terms t join app.accounts a on a.id = t.account_id join app.loan_rates r on r.account_id = t.account_id
@@ -160,6 +166,9 @@ public static class ExportEndpoints
         ("cost_centres", "own(x)"),
         ("analytics_views", "x.owner_id = @me"),
         ("cost_centre_entries", "exists (select 1 from app.cost_centres c where c.id = x.centre_id and own(c))"),
+        ("events", "own(x)"),
+        ("event_marks", "exists (select 1 from app.events e where e.id = x.event_id and own(e))"),
+        ("event_entries", "exists (select 1 from app.events e where e.id = x.event_id and own(e))"),
         ("loan_terms", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("loan_rates", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),
         ("loan_payments", "exists (select 1 from app.accounts a where a.id = x.account_id and own(a))"),

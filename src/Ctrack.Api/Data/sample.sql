@@ -154,6 +154,20 @@ begin
   insert into app.project_offers (line_id, name, unit_price_minor, chosen, position) values
     (l, '{{Tile studio|Salon keramike}}', 3290, true, 1), (l, '{{Building centre|Gradbeni center}}', 3650, false, 2), (l, '{{Online shop|Spletna trgovina}}', 2990, false, 3);
 
+  insert into app.events (community_id, owner_id, title, starts_on, ends_on, interval_unit, who, item_id, note) values
+    (home_id, me, '{{Car service|Servis avtomobila}}', today - 351, today - 351, 'year', null, car, '{{Ask about the brakes.|Vprašati za zavore.}}') returning id into l;
+  insert into app.event_marks (event_id, on_date, state) values (l, today - 351, 'done');
+  insert into app.recurring_costs (community_id, owner_id, name, kind, interval_unit, interval_count, next_due, expected_minor, currency, item_id, event_id) values
+    (home_id, me, '{{Car service|Servis avtomobila}}', 'cost', 'year', 1, app.day_in_month((date_trunc('month', today - 351) + interval '1 year')::date, extract(day from today - 351)::int), 24000, 'EUR', car, l);
+  insert into app.events (community_id, owner_id, title, starts_on, starts_at, ends_on, ends_at, place, who, project_id) values
+    (home_id, me, '{{Electrician|Električar}}', today + 3, '09:00', today + 3, '11:00', '{{At home|Doma}}', null, proj),
+    (home_id, me, '{{Parents'' evening|Roditeljski sestanek}}', today + 5, '17:30', today + 5, null, '{{School|Šola}}', '{{Son|Sin}}', null),
+    (null, me, '{{Weekend in the mountains|Vikend v hribih}}', today + 18, null, today + 20, null, null, null, null);
+  insert into app.events (community_id, owner_id, title, starts_on, ends_on, interval_unit, interval_count) values
+    (home_id, me, '{{Paper and cardboard collection|Odvoz papirja}}', today - 26, today - 26, 'week', 4);
+  insert into app.events (community_id, owner_id, title, starts_on, ends_on, interval_unit) values
+    (home_id, me, '{{Grandmother''s birthday|Babičin rojstni dan}}', today + 11 - 25202, today + 11 - 25202, 'year');
+
   insert into app.forecasts (owner_id, name, currency, starts_on, months, parts) values (me, extract(year from today)::text, 'EUR', date_trunc('year', today)::date, 12, 12) returning id into f;
   insert into app.forecast_accounts (forecast_id, account_id) select f, a from unnest(array[current_acc, shared, savings, cash, card, holiday]) a;
   insert into app.forecast_rows (forecast_id, kind, category_id, amounts)

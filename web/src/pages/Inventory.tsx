@@ -1,5 +1,6 @@
 import { repeat } from "../planned";
 import { Attached } from "../documents";
+import { EventsOf } from "../events";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type AttachedCost, type Item, type ItemDetail } from "../api";
@@ -137,6 +138,7 @@ function ItemPanel({ id, what, items, onOpen, onClose }: { id: string; what: "sh
       <p className="muted">{tx("Belongs to: {0}", home(item))}</p>
       <GiveTo kind="item" id={id} record={item} invalidate={[["item", id], ["items"]]} />
       {children.length > 0 && <p className="muted">{tx("Inside: {0}", children.map((c) => c.name).join(", "))}</p>}
+      <EventsOf kind="item" id={id} canAdd={item.canEdit && item.status === "active"} />
       <Attached kind="item" id={id} community={item.communityId} />
       <h3>{t("Assigned costs")}</h3>
       {costRows.query.isLoading ? <Loading /> : costRows.rows.length ? (<>

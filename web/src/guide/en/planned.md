@@ -24,7 +24,3 @@ After paying through your bank, select **Pay** and **Mark as paid**. The expense
 3. {app} shows the full repayment plan, with interest and principal for each month.
 
 With **Additional repayment** you choose between a shorter term and a lower instalment.
-
-## Calendar
-
-The **Calendar** collects all dates: payments, contracts, warranties, food. **Add to phone calendar** provides a private address for the calendars of Google, Apple or Microsoft. Anyone who has this address can read the dates, so do not share it.

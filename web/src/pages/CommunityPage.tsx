@@ -1,5 +1,6 @@
 import { Choose } from "../Choose";
 import { useCostCentres } from "../costs";
+import { useEvents } from "../events";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -89,9 +90,10 @@ function Things({ community }: { community: Community }) {
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
   const documents = useQuery({ queryKey: ["documents", "all"], queryFn: () => api.get<Doc[]>("/api/documents") });
   const costs = useCostCentres();
+  const events = useEvents();
   const forecasts = useQuery({ queryKey: ["forecasts"], queryFn: () => api.get<Forecast[]>("/api/forecasts") });
   const rows: [string, string, Home[] | undefined][] = [
-    [t("Projects"), "/projects", projects.data], [t("Documents"), `/documents?whose=${community.id}`, documents.data],
+    [t("Events"), "/events", events.data], [t("Projects"), "/projects", projects.data], [t("Documents"), `/documents?whose=${community.id}`, documents.data],
     [t("Forecasts"), "/forecasts", forecasts.data], [t("Cost centres"), "/cost-centres", costs.data],
     [t("Assets"), "/inventory", items.data], [t("Items"), "/consumables", products.data], [t("Purchase lists"), "/shopping", shopping.data],
     [t("Categories"), "/settings/lists?list=categories", categories.data], [t("Contacts"), "/settings/lists?list=payees", payees.data],
@@ -204,7 +206,7 @@ function Invite({ community, onClose }: { community: Community; onClose: () => v
 const words: Record<string, (n: number) => string> = {
   accounts: (n) => (n === 1 ? t("1 account with its entries") : t("{0} accounts with all their entries", n)), planned: (n) => (n === 1 ? t("1 planned cost") : t("{0} planned costs", n)),
   assets: (n) => (n === 1 ? t("1 asset") : t("{0} assets", n)), items: (n) => (n === 1 ? t("1 item") : t("{0} items", n)), projects: (n) => (n === 1 ? t("1 project") : t("{0} projects", n)),
-  documents: (n) => (n === 1 ? t("1 document") : t("{0} documents", n)), forecasts: (n) => (n === 1 ? t("1 forecast") : t("{0} forecasts", n)), costCentres: (n) => (n === 1 ? t("1 cost centre") : t("{0} cost centres", n)), lists: (n) => (n === 1 ? t("1 list entry") : t("{0} list entries", n)),
+  documents: (n) => (n === 1 ? t("1 document") : t("{0} documents", n)), forecasts: (n) => (n === 1 ? t("1 forecast") : t("{0} forecasts", n)), events: (n) => (n === 1 ? t("1 event") : t("{0} events", n)), costCentres: (n) => (n === 1 ? t("1 cost centre") : t("{0} cost centres", n)), lists: (n) => (n === 1 ? t("1 list entry") : t("{0} list entries", n)),
 };
 
 function Leaving({ community, meId, onOpen }: { community: Community; meId?: string; onOpen: (what: "pass" | "delete") => void }) {

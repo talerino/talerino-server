@@ -132,7 +132,7 @@ public static class PlannedEndpoints
                 // The row lock makes two people paying at the same moment take turns; the second sees the new due date.
                 // It also needs write access: for someone who may only look, the row isn't found.
                 var plan = await Cmd(c, t, """
-                    select name, note, next_due, to_account_id, item_id, interval_unit, active, project_line_id, payee_text from app.recurring_costs
+                    select name, note, next_due, to_account_id, item_id, interval_unit, active, project_line_id, event_id, payee_text from app.recurring_costs
                     where id = @id and kind = 'cost' for update
                     """).P("id", id, NpgsqlDbType.Uuid).RowAsync();
                 if (plan is null) return Results.NotFound();
@@ -170,6 +170,11 @@ public static class PlannedEndpoints
                         select e.id, l.project_id, l.id from app.project_lines l, app.entries e
                         where l.id = @line and e.id = @entry and app.can_edit_project(l.project_id)
                         """).P("line", projectLine, NpgsqlDbType.Uuid).P("entry", entryId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+
+                // The expected cost of an event: the payment was for it.
+                if (plan["event_id"] is Guid @event && plan["to_account_id"] is null)
+                    await Cmd(c, t, "insert into app.event_entries (entry_id, event_id) select @entry, @event where app.can_edit_event(@event)")
+                        .P("event", @event, NpgsqlDbType.Uuid).P("entry", entryId, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
                 var next = await Cmd(c, t, "select app.advance_recurring(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
                 var once = plan["interval_unit"] is null;
