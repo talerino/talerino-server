@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
+/** An amount beside a line: whole, and thousands once they are many. */
+export const shortMoney = (minor: number) => { const v = minor / 100; return Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : String(Math.round(v)); };
+
 export interface Column { key: string; label: string; title: string; values: number[] }
 
 /** How wide the place for a chart is, so that text in it keeps its size on a phone. */
@@ -26,12 +29,12 @@ function ticks(low: number, high: number): number[] {
 }
 
 /** Columns side by side for each step. Each step is a button: with the mouse, a finger or the keyboard. */
-export function Columns({ rows, names, short, onPick, pickLabel }: { rows: Column[]; /** One for each value, in their order. */ names: string[]; short: (v: number) => string; onPick: (key: string) => void; pickLabel: (title: string) => string }) {
+export function Columns({ rows, names, short, onPick, pickLabel, height = 220 }: { height?: number; rows: Column[]; /** One for each value, in their order. */ names: string[]; short: (v: number) => string; onPick: (key: string) => void; pickLabel: (title: string) => string }) {
   const [ref, width] = useWidth();
   const [on, setOn] = useState<string | null>(null);
   const all = rows.flatMap((r) => r.values);
   const [low, high] = [Math.min(0, ...all), Math.max(1, ...all)];
-  const [height, left, bottom, top] = [220, 58, 24, 8];
+  const [left, bottom, top] = [58, 24, 8];
   const room = Math.max(width - left, 10);
   const each = room / Math.max(rows.length, 1);
   const bar = Math.max(1, Math.min(22, (each * 0.72 - 2 * (names.length - 1)) / names.length));
@@ -58,6 +61,44 @@ export function Columns({ rows, names, short, onPick, pickLabel }: { rows: Colum
               </g>
             );
           })}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+export interface Line { name: string; /** One for each step; null: nothing there (yet). */ values: (number | null)[]; /** For what is planned. */ dashed?: boolean }
+
+/** Lines over time. With the mouse or a finger one reads the amounts of a step; for a screen reader the page needs a table beside it. */
+export function Lines({ lines, marks, title, show }: { lines: Line[]; /** Below the chart: at which step, and what it says. */ marks: { at: number; label: string }[]; /** What a step is called. */ title: (step: number) => string; show: (v: number) => string }) {
+  const [ref, width] = useWidth();
+  const [on, setOn] = useState<number | null>(null);
+  const steps = Math.max(1, ...lines.map((l) => l.values.length));
+  const all = lines.flatMap((l) => l.values).filter((v) => v !== null);
+  const [low, high] = [Math.min(0, ...all), Math.max(1, ...all)];
+  const [height, left, right, bottom, top] = [200, 58, 8, 24, 8];
+  const x = (i: number) => left + (steps === 1 ? 0.5 : i / (steps - 1)) * Math.max(width - left - right, 10);
+  const y = (v: number) => top + (height - top - bottom) * (1 - (v - low) / (high - low));
+  // A line for each stretch without a gap.
+  const path = (values: Line["values"]) => values.map((v, i) => (v === null ? "" : `${i === 0 || values[i - 1] === null ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`)).join("");
+  const every = Math.max(1, Math.ceil((44 * marks.length) / Math.max(width - left - right, 10)));
+  return (
+    <div className="columns" ref={ref} aria-hidden="true">
+      <p className="legend small">
+        {lines.map((l, i) => <span key={l.name}><i className={`c${i}`} />{l.name}{on !== null && l.values[on] !== null && l.values[on] !== undefined && <b className="num"> {show(l.values[on])}</b>}</span>)}
+        {on !== null && <span className="muted">{title(on)}</span>}
+      </p>
+      {width > 0 && (
+        <svg width={width} height={height} onPointerLeave={() => setOn(null)} onPointerMove={(e) => {
+          const at = (e.clientX - e.currentTarget.getBoundingClientRect().left - x(0)) / Math.max(x(steps - 1) - x(0), 1);
+          setOn(Math.min(steps - 1, Math.max(0, Math.round(at * (steps - 1)))));
+        }}>
+          <rect width={width} height={height} className="hit" />
+          {ticks(low, high).map((v) => <g key={v}><line x1={left} x2={width - right} y1={y(v)} y2={y(v)} className={v === 0 ? "zero" : "grid"} /><text x={left - 8} y={y(v) + 4} textAnchor="end">{shortMoney(v)}</text></g>)}
+          {marks.filter((_, i) => i % every === 0).map((m) => <text key={m.at} x={x(m.at)} y={height - 6} textAnchor={x(m.at) > width - 30 ? "end" : x(m.at) < left + 15 ? "start" : "middle"}>{m.label}</text>)}
+          {on !== null && <line x1={x(on)} x2={x(on)} y1={top} y2={height - bottom} className="zero" />}
+          {lines.map((l, i) => <path key={l.name} d={path(l.values)} className={`line l${i}`} strokeDasharray={l.dashed ? "5 4" : undefined} />)}
+          {lines.map((l, i) => { const at = on ?? l.values.findLastIndex((v) => v !== null); const v = l.values[at]; return v === null || v === undefined ? null : <circle key={l.name} cx={x(at)} cy={y(v)} r={4} className={`c${i}`} />; })}
         </svg>
       )}
     </div>

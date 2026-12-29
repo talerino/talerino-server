@@ -2,7 +2,7 @@
 Summary: Income, spending and savings planned for a period by category, compared with the ledger. High-level planning; bills and projects stay in Planned and Projects. Nothing here changes an account.
 Code: db/migrations/0022_forecasts.sql, src/Ctrack.Api/ForecastEndpoints.cs, web/src/forecast.ts, web/src/pages/Forecasts.tsx, web/src/pages/ForecastPage.tsx
 Related: data-model.md, exchange-rates.md, sharing.md
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 Design: superpowers/specs/2026-12-22-forecasts-design.md
 
@@ -22,4 +22,5 @@ Design: superpowers/specs/2026-12-22-forecasts-design.md
 - A refund is taken off the spending of its category. A plan that starts from a period in which more came back than was spent starts at zero there.
 - Transfers don't count. Savings are compared with how the account's balance changes, whatever changes it; the account must have the forecast's currency. Savings on an account the viewer can't see are planned but not compared.
 - Ahead or behind: the plan up to today, with the running part counted by its days.
+- *Cash flow* (`web/src/forecastFlow.tsx`): income minus expenses added up from the start, planned and real, so that one sees when more has gone out than come in. It starts at zero, not at an account's balance: a forecast needs no accounts, and savings only move money. The overview has it as a card for the forecast of the current month.
 - Real amounts come per month; the page adds them up to parts, and shows every month with the part's plan shared evenly.

@@ -9,7 +9,7 @@ A forecast sets out what you plan to spend. Analytics shows what you have spent.
 3. Add a row for each category. **Spread** divides a yearly amount evenly.
 4. Under **Edit** choose the accounts to compare with.
 
-Each row then compares the plan with the actual amounts to date. A forecast never changes your accounts.
+Each row then compares the plan with the actual amounts to date. **Cash flow** below the table shows the planned and the actual surplus since the start. A forecast never changes your accounts.
 
 ## Analytics
 

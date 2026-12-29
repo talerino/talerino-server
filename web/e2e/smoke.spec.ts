@@ -1064,10 +1064,31 @@ test("a month with only a refund is visible in the cash flow", async ({ page }) 
   const account = (await ok(page, "POST", "/api/accounts", { name: "Card" })).id;
   await ok(page, "POST", "/api/entries", { accountId: account, kind: "income", refund: true, occurredOn: await page.evaluate(() => new Date().toLocaleDateString("sv-SE")), amountMinor: 1200, payee: "Shop" });
   await page.goto("/");
-  const bar = page.locator(".bars .slot i.below");
-  await expect(bar).toHaveCount(1);
-  expect((await bar.boundingBox())!.height).toBeGreaterThan(20);
-  await expect(page.getByRole("table", { name: "Income and spending for the last six months" }).getByRole("row").last()).toContainText(/12[.,]00/);
+  const month = page.getByRole("button", { name: /12[.,]00.*Open the analytics/ });
+  await expect(month).toHaveCount(1);
+  // Below the zero line, and not only a hair of it.
+  const bar = (await month.locator("rect.c1").boundingBox())!;
+  expect(bar.height).toBeGreaterThan(20);
+  expect(bar.y).toBeGreaterThanOrEqual((await page.locator(".columns svg line.zero").last().boundingBox())!.y - 1);
+});
+
+test("the overview is made of the cards one chooses", async ({ page }) => {
+  await signIn(page, "kartice");
+  await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Customize" }).click();
+  const panel = page.getByRole("group", { name: "Customize overview" });
+  await panel.getByRole("button", { name: "Add Projects" }).click();
+  await panel.getByRole("button", { name: "Remove Recent" }).click();
+  await panel.getByRole("button", { name: "Move Projects", exact: true }).press("ArrowUp");
+  await expect(panel.locator("[data-sort]").last()).toHaveAttribute("data-sort", "inventory");
+  await expect.poll(async () => (await ok(page, "GET", "/api/preferences")).overviewCards.slice(-2)).toEqual(["projects", "inventory"]);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Customize" }).click();
+  await panel.getByRole("button", { name: "Restore to defaults" }).click();
+  await expect(panel.getByRole("button", { name: "Remove Recent" })).toBeVisible();
 });
 
 test("an entry changed on another device isn't overwritten by a form that was open", async ({ page }) => {

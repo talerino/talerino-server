@@ -268,10 +268,6 @@ tr.clickable:hover, tr.selected { background: var(--green-soft); }
 .bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; align-items: end; height: 200px; padding-top: 8px; }
 .bars .m { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
 .bars .pair { display: flex; gap: 3px; align-items: flex-end; height: 100%; width: 100%; justify-content: center; }
-.bars .slot { position: relative; width: 40%; max-width: 26px; height: 100%; }
-.bars .slot i { position: absolute; left: 0; right: 0; border-radius: 4px 4px 0 0; }
-.bars .slot i.below { border-radius: 0 0 4px 4px; }
-.bars .slot u { position: absolute; left: -2px; right: -2px; border-top: 1px solid var(--edge); }
 /* For screen readers: a chart's figures as a table. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .legend { display: flex; gap: 16px; font-size: 14px; color: var(--muted); }
@@ -543,6 +539,12 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .caldates .what { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .checks { border: 0; margin: 0; padding: 0; }
 
+/* the overview's cards (overview.tsx): two beside each other where there is room, the last one as wide as the row */
+.overview { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.overview > * { flex: 1 1 min(100%, 420px); min-width: 0; max-width: 100%; }
+.overview > .whole { flex-basis: 100%; }
+.overview > :empty { display: none; }
+
 /* pages of plugins (PluginPage.tsx) */
 code.wrap { overflow-wrap: anywhere; min-width: 0; }
 .page-head select { width: auto; max-width: 220px; }
@@ -598,6 +600,10 @@ td .row.tight .chip { margin-left: 0; }
 .columns g.on .hit { fill: var(--paper); }
 .columns g[role="button"]:focus-visible .hit { stroke: var(--green); stroke-width: 2; }
 .columns .c0 { fill: var(--green); background: var(--green); }
+.columns .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.columns .l0 { stroke: var(--green); }
+.columns .l1 { stroke: var(--chart); }
+.columns circle { stroke: var(--white); stroke-width: 2; }
 .columns .c1 { fill: var(--chart); background: var(--chart); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 8px; min-height: 21px; }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 6px; }

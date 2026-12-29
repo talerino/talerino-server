@@ -13,6 +13,8 @@ public sealed record PairingBody(string? Name);
 public sealed record AgentUpdateBody(string Name, Guid? CommunityId);
 /// <param name="Bar">Four of the app's pages, like /shopping, for the bottom of the screen on a phone. Null: the usual ones.</param>
 public sealed record PhoneBarBody(string[]? Bar);
+/// <param name="Cards">In their order; null: the usual ones.</param>
+public sealed record OverviewBody(string[]? Cards);
 public sealed record PreferencesBody(string ReceiptReader, Guid? ReceiptAgentId);
 /// <summary>The user's own defaults. Null follows the system setting the admin chose.</summary>
 /// <param name="DefaultVisibility">by_account (as each account is set), account or amount_only.</param>
@@ -141,7 +143,7 @@ public static class AgentEndpoints
                 """).RowAsync())!;
             var own = (await Cmd(c, t, """
                 select p.default_currency::text as "defaultCurrency", p.default_visibility as "defaultVisibility", p.ledger_shows_all as "ledgerShowsAll", p.locale, p.language,
-                       coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep, p.phone_bar as bar,
+                       coalesce(p.receipt_reader, 'server') as reader, p.receipt_agent_id as agent, coalesce(p.keep_receipts, false) as keep, p.phone_bar as bar, p.overview_cards as cards,
                        case when app.member_role(p.default_account_id) is not null then p.default_account_id end as account,
                        case when app.community_role(p.default_community_id) in ('owner', 'admin', 'member') then p.default_community_id end as community
                 from (select 1) one left join app.user_preferences p on p.user_id = app.current_user_id()
@@ -149,7 +151,7 @@ public static class AgentEndpoints
             object? Applies(string key) => own[key] ?? system[key];
             return Results.Ok(new
             {
-                receiptReader = own["reader"], receiptAgentId = own["agent"], keepReceipts = own["keep"], phoneBar = own["bar"],
+                receiptReader = own["reader"], receiptAgentId = own["agent"], keepReceipts = own["keep"], phoneBar = own["bar"], overviewCards = own["cards"],
                 defaultAccountId = own["account"], defaultCommunityId = own["community"],
                 defaultCurrency = Applies("defaultCurrency"),
                 defaultVisibility = Applies("defaultVisibility") is "by_account" ? null : Applies("defaultVisibility"),
@@ -191,6 +193,18 @@ public static class AgentEndpoints
                 return Results.NoContent();
             });
         });
+
+        // Which cards there are is the web app's business; one it doesn't know any more is not shown.
+        api.MapPut("/preferences/overview", (OverviewBody b, HttpContext ctx, Db db) =>
+            b.Cards is { } cards && (cards.Length > 30 || cards.Distinct().Count() != cards.Length || cards.Any(x => x is not { Length: > 0 and <= 30 } || !x.All(ch => ch is '-' || char.IsAsciiLetterLower(ch))))
+                ? Task.FromResult(Results.BadRequest("Unknown card")) : Run(ctx, db, async (c, t) =>
+            {
+                await Cmd(c, t, """
+                    insert into app.user_preferences (user_id, overview_cards) values (app.current_user_id(), @cards)
+                    on conflict (user_id) do update set overview_cards = excluded.overview_cards
+                    """).P("cards", b.Cards, NpgsqlDbType.Array | NpgsqlDbType.Text).ExecuteNonQueryAsync();
+                return Results.NoContent();
+            }));
 
         api.MapPut("/preferences/defaults", (DefaultsBody b, HttpContext ctx, Db db) =>
         {

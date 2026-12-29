@@ -2,7 +2,7 @@
 Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
 Related: design.md, auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## Running it
 
@@ -36,8 +36,10 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - Totals in the overview are in the user's default currency; others are listed apart until there are exchange rates.
 - Defaults have two levels, system (admin console) and user: `useDefaults()` in `src/ui.tsx`; `App.tsx` loads them before the first page and passes the formats to `src/format.ts`. New forms start from them; editing never does.
 - `src/home.ts`: whose a record is ("Belongs to"); create and save through `createIn`/`saveIn`, which also hand over. `ShareSelect`, `GiveTo` and `useHomeName` in `ui.tsx` show it.
+- `src/overview.tsx`: the cards of the overview, one list with an id, a name and a component each. Which ones a person wants, in their order, is `user_preferences.overview_cards` (null: `usualCards`; a new card doesn't push itself in there for others). A card one has chosen says when it is empty; among the usual ones it stays away. Notices that something needs attention stand above the cards and can't be removed.
+- `src/charts.tsx`: `Columns` and `Lines`, drawn as SVG in the width there is. `Lines` is hidden from screen readers, so its page adds a table (`.unseen`).
 - `src/budget.tsx`: how a project's budget stands, on its page and its card.
-- `src/pages/`: one file per page: Dashboard (overview), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (Agent - OCR), Backups (Agent - Backup), Profile.
+- `src/pages/`: one file per page: Dashboard (overview: notices, cards, choosing them), Ledger, Accounts (sharing), Inventory (assets), Consumables, Shopping, Receipts (upload, review, apply, match lines), Communities (the list), CommunityPage (one community), Planned (what is due, paying, reviewing payment slips), Lists (everything users can choose from: add, edit, archive), Agents (Agent - OCR), Backups (Agent - Backup), Profile.
 - Data is fetched with TanStack Query keys named after the resource (`["accounts"]`, `["stock"]`…); writes invalidate the keys they affect. Pages that wait for background work (scans, agents) poll only while something is pending.
 
 ## Languages

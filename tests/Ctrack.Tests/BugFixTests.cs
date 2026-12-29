@@ -250,4 +250,39 @@ public class BugFixTests
         Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, url, new { bar = (string[]?)null }));
         Assert.Equal(JsonValueKind.Null, (await a.GetJsonAsync("/api/preferences")).GetProperty("phoneBar").ValueKind);
     }
+
+    [Fact]
+    public async Task The_overviews_cards_are_ones_own_and_the_balance_follows_the_entries()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = await StartAsync();
+        var (a, l) = (api.As(await api.UserAsync("ana")), api.As(await api.UserAsync("luka")));
+        const string url = "/api/preferences/overview";
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, url, new { cards = new[] { "cashflow", "figures" } }));
+        Assert.Equal(["cashflow", "figures"], (await a.GetJsonAsync("/api/preferences")).GetProperty("overviewCards").EnumerateArray().Select(x => x.GetString()));
+        Assert.Equal(JsonValueKind.Null, (await l.GetJsonAsync("/api/preferences")).GetProperty("overviewCards").ValueKind);
+        foreach (string[] wrong in new string[][] { ["figures", "figures"], ["<b>"], [""], [new string('a', 31)] }) Assert.Equal(HttpStatusCode.BadRequest, await PutAsync(a, url, new { cards = wrong }));
+        Assert.Equal(HttpStatusCode.NoContent, await PutAsync(a, url, new { cards = Array.Empty<string>() })); // none at all is a choice too
+        Assert.Equal(0, (await a.GetJsonAsync("/api/preferences")).GetProperty("overviewCards").GetArrayLength());
+
+        // Before the period, in it, between own accounts, to a card, ahead of time, and in a currency nobody has a rate for.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        async Task<Guid> AccountAsync(string name, string type, long opening, string currency = "EUR") => (await a.PostJsonAsync("/api/accounts", new { name, type, currency, openingMinor = opening })).Id();
+        var (main, savings, card) = (await AccountAsync("Main", "checking", 100_000), await AccountAsync("Savings", "savings", 50_000), await AccountAsync("Card", "credit", -30_000));
+        await AccountAsync("Yen", "cash", 7_000, "JPY");
+        Task EntryAsync(string kind, DateOnly on, long minor, Guid? to = null) => a.PostJsonAsync("/api/entries", new { id = Guid.NewGuid(), accountId = main, toAccountId = to, kind, occurredOn = $"{on:yyyy-MM-dd}", amountMinor = minor, visibility = "account" });
+        await EntryAsync("income", today.AddMonths(-4), 20_000);
+        await EntryAsync("expense", today.AddDays(-1), 5_000);
+        await EntryAsync("transfer", today, 10_000, savings);
+        await EntryAsync("transfer", today, 1_000, card);
+        await EntryAsync("expense", today.AddDays(1), 99_000);
+        var b = await a.GetJsonAsync("/api/reports/balance?months=2");
+        var days = b.GetProperty("days").EnumerateArray().Select(x => (On: x.GetProperty("on").GetString(), Minor: x.GetProperty("minor").GetInt64())).ToList();
+        Assert.Equal(($"{today.AddMonths(-1):yyyy-MM}-01", 170_000L), days[0]);
+        Assert.Equal(($"{today:yyyy-MM-dd}", 164_000L), days[^1]);
+        Assert.Equal(165_000L, days[^2].Minor);
+        Assert.Equal(days[^1].Minor, (await a.GetJsonAsync("/api/networth")).GetProperty("liquidMinor").GetInt64());
+        Assert.Equal("JPY", Assert.Single(b.GetProperty("leftOut").EnumerateArray()).GetString());
+        Assert.Empty((await l.GetJsonAsync("/api/reports/balance?months=2")).GetProperty("days").EnumerateArray());
+    }
 }

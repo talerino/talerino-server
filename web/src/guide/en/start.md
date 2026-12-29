@@ -24,5 +24,8 @@ If you manage your finances together, create a community under **Communities**. 
 - **Available liquid assets**: money that is available today.
 - **Savings rate**: the share of this month's income that you have not spent.
 - **Coming up**: upcoming payments, with overdue ones first.
+- **Cash flow**: how your available money develops, and income and expenses per month.
+
+The overview consists of cards. Select **Customize** to add, remove or rearrange them. This applies only to you.
 
 Every page has a question mark at the top. It opens the chapter for that page.
