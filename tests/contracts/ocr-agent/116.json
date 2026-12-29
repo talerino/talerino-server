@@ -1,0 +1,182 @@
+{
+  "version": "116",
+  "userAgent": "ctrack-agent/116",
+  "from": "git show ocr-agent-116:src/Ctrack.ReceiptAgent.Core/CtrackClient.cs",
+  "steps": [
+    {
+      "call": "POST /agent/pair",
+      "body": {
+        "code": "{code}",
+        "name": "HOME-PC"
+      },
+      "status": 200,
+      "answer": {
+        "agentId": "guid",
+        "token": "text"
+      }
+    },
+    {
+      "call": "POST /agent/heartbeat",
+      "body": {
+        "state": "idle",
+        "version": "116",
+        "os": "Microsoft Windows 10.0.26200",
+        "arch": "X64",
+        "cpuCount": 8,
+        "memoryTotalMb": 16000,
+        "model": "Qwen3VL-2B-Instruct-Q4_K_M",
+        "threads": 0,
+        "contextSize": 8192,
+        "maxImageSide": 1280,
+        "startedAt": "2026-12-22T07:00:00.1234567Z",
+        "uptimeSeconds": 120,
+        "read": 0,
+        "failed": 0,
+        "lastSeconds": null,
+        "lastError": null,
+        "connectedSince": "2026-12-22T07:00:05.1234567Z",
+        "device": "NVIDIA GeForce RTX 3060",
+        "note": null
+      },
+      "status": 200,
+      "answer": {
+        "settingsVersion": "int",
+        "settings": {
+          "pollSeconds": "int",
+          "maxImageSide": "int",
+          "threads": "int",
+          "contextSize": "int",
+          "paused": "bool",
+          "graphics": "bool",
+          "model": "text"
+        }
+      }
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": "Mercator",
+        "purchasedOn": "2026-12-20",
+        "totalMinor": 518,
+        "currency": "EUR",
+        "lines": [
+          {
+            "text": "KRUH BELI",
+            "qty": 1,
+            "totalMinor": 259
+          },
+          {
+            "text": "MLEKO 1L",
+            "qty": 2.0,
+            "totalMinor": 259
+          }
+        ]
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 200,
+      "answer": {
+        "scanId": "guid",
+        "contentType": "text",
+        "image": "base64"
+      }
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/error",
+      "body": {
+        "message": "The photo could not be opened"
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/jobs/next",
+      "status": 204
+    },
+    {
+      "call": "POST /agent/jobs/{scanId}/result",
+      "body": {
+        "store": null,
+        "purchasedOn": null,
+        "totalMinor": null,
+        "currency": null,
+        "lines": []
+      },
+      "status": 409
+    },
+    {
+      "call": "GET /agent/documents/next",
+      "status": 200,
+      "answer": {
+        "versionId": "guid",
+        "contentType": "text",
+        "tags": "list",
+        "types": "list",
+        "language": "text"
+      }
+    },
+    {
+      "call": "GET /agent/documents/{versionId}/file",
+      "status": 200,
+      "file": "%PDF-"
+    },
+    {
+      "call": "POST /agent/documents/{versionId}/result",
+      "body": {
+        "text": "POLICA HIŠNEGA ZAVAROVANJA",
+        "title": "Polica hišnega zavarovanja",
+        "type": "Zavarovanje",
+        "party": "Zavarovalnica Primer d.d.",
+        "validFrom": "2027-03-01",
+        "validUntil": "2028-02-29",
+        "tags": [
+          "zavarovanje",
+          "hiša"
+        ]
+      },
+      "status": 204
+    },
+    {
+      "call": "POST /agent/documents/{versionId}/result",
+      "body": {
+        "text": "",
+        "title": null,
+        "type": null,
+        "party": null,
+        "validFrom": null,
+        "validUntil": null,
+        "tags": []
+      },
+      "status": 409
+    },
+    {
+      "call": "GET /agent/documents/next",
+      "status": 200,
+      "answer": {
+        "versionId": "guid",
+        "contentType": "text"
+      }
+    },
+    {
+      "call": "POST /agent/documents/{versionId}/error",
+      "body": {
+        "message": "The PDF is damaged and could not be opened."
+      },
+      "status": 204
+    },
+    {
+      "call": "GET /agent/documents/next",
+      "status": 204
+    }
+  ]
+}

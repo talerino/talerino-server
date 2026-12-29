@@ -4,8 +4,8 @@
     "ocr-agent": {
       "name": "Agent - OCR",
       "oldestThatWorks": "0.1.0",
-      "recommended": "0.3.0",
-      "why": "reads PDF receipts and finds the receipt in a photo",
+      "recommended": "116",
+      "why": "reads your documents too and can use the graphics card or a larger model",
       "needsServer": 0,
       "before101": ["0.1.0", "0.2.0", "0.3.0"]
     },

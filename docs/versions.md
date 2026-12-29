@@ -2,7 +2,7 @@
 Summary: Everything that is published (the server, Agent - OCR, Agent - Backup, Agent - Bank) gets the next number of one line, from 101. One file says which builds work together. Too old programs are told so and lose nothing.
 Code: compatibility.json, src/Ctrack.Versions/, deploy/build-number.sh, src/Ctrack.Api/VersionEndpoints.cs, src/Ctrack.Admin/Pages/Versions.cshtml, db/migrations/0032_build_numbers.sql, tests/contracts/, tests/Ctrack.Tests/VersionTests.cs
 Related: deployment.md, operations.md, receipt-agent.md, backups.md
-Last updated: 2026-12-23
+Last updated: 2026-12-29
 
 ## The numbers
 
@@ -35,7 +35,7 @@ This table is `compatibility.json`; a test fails if they differ.
 
 | Program | Oldest that works | Recommended, and why | Oldest server it needs |
 |---|---|---|---|
-| Agent - OCR | version 0.1.0 | version 0.3.0: reads PDF receipts and finds the receipt in a photo | any |
+| Agent - OCR | version 0.1.0 | build 116: reads your documents too and can use the graphics card or a larger model | any |
 | Agent - Backup | version 0.1.0 | build 101: keeps older copies when documents are missing | any |
 | Agent - Bank | version 0.1.0 | version 0.1.0: keeps the key to the bank on your computer | any |
 
