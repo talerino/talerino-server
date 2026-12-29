@@ -31,6 +31,12 @@ public class VersionTests
     private static Compatibility With(string agent, Func<AgentRule, AgentRule> change) =>
         Rules with { Agents = Rules.Agents.ToDictionary(a => a.Key, a => a.Key == agent ? change(a.Value) : a.Value) };
 
+    private sealed class Folder : IDisposable
+    {
+        public string FullName { get; } = Directory.CreateTempSubdirectory("ctrack-contract-").FullName;
+        public void Dispose() => Directory.Delete(FullName, recursive: true);
+    }
+
     // ---------- the file ----------
 
     [Fact]
@@ -117,7 +123,11 @@ public class VersionTests
         Assert.True(File.Exists(file), $"compatibility.json says {agent} {version} works, but there is no recording of what it sends: {file}");
         if (TestDatabase.SuperConnectionString is null) return;
         using var contract = JsonDocument.Parse(File.ReadAllText(file));
-        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?> { ["Plugins:HoldSeconds"] = "0" });
+        using var files = new Folder();
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), new Dictionary<string, string?>
+        {
+            ["Plugins:HoldSeconds"] = "0", ["Files:Path"] = files.FullName, ["Files:Key"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        });
         var ana = await api.UserAsync("ana");
         var a = api.As(ana);
         var (backup, bank) = (agent == Compatibility.BackupAgent, agent == Compatibility.BankAgent);
@@ -152,6 +162,7 @@ public class VersionTests
                 Has(expected, answer, call);
                 if (bank && answer.TryGetProperty("ask", out _)) values["{questionId}"] = answer.Id().ToString();
                 if (answer.TryGetProperty("scanId", out var scan)) values["{scanId}"] = scan.GetString()!;
+                if (answer.TryGetProperty("versionId", out var document)) values["{versionId}"] = document.GetString()!;
                 if (answer.TryGetProperty("token", out var token))
                 {
                     program.DefaultRequestHeaders.Add("Authorization", "Bearer " + token.GetString());
@@ -173,11 +184,22 @@ public class VersionTests
                     else
                     {
                         Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync($"/api/agents/{id}/settings",
-                            new { pollSeconds = 5, maxImageSide = 1600, threads = 2, contextSize = 8192, paused = false })).StatusCode);
+                            new { pollSeconds = 5, maxImageSide = 1600, threads = 2, contextSize = 8192, paused = false, graphics = true, model = "large" })).StatusCode);
+                        // Two documents of her own. Only builds that know of documents ask for them.
+                        await Q.Exec(api.Db.ConnectionString("super"), null, "update app.file_settings set accepted_without_backup = true");
+                        for (var i = 0; i < 2; i++)
+                        {
+                            using var upload = new HttpRequestMessage(HttpMethod.Post, "/api/documents") { Content = new ByteArrayContent("%PDF-1.7\n%%EOF"u8.ToArray()) };
+                            upload.Headers.Add(Ctrack.Api.DocumentEndpoints.NameHeader, $"scan{i}.pdf");
+                            Assert.Equal(HttpStatusCode.Created, (await a.SendAsync(upload)).StatusCode);
+                        }
+                        await a.PutAsJsonAsync("/api/preferences/defaults", new { language = "sl" });
+                        Assert.Equal(HttpStatusCode.NoContent, (await a.PutAsJsonAsync("/api/documents/reading", new { agentId = id, all = true })).StatusCode);
                         for (var i = 0; i < 2; i++) scans.Add((await CommunityAgentTests.UploadAsync(api, ana)).Id);
                     }
                 }
             }
+            if (step.TryGetProperty("file", out var begins)) Assert.StartsWith(begins.GetString()!, await response.Content.ReadAsStringAsync());
             if (step.TryGetProperty("zip", out var entry))
             {
                 // CopyStore: the size is announced, the checksum fits, and it is a ZIP with this file in it.
@@ -226,6 +248,7 @@ public class VersionTests
                 "text" => value.ValueKind == JsonValueKind.String,
                 "int" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out _),
                 "bool" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "list" => value.ValueKind == JsonValueKind.Array,
                 "base64" => value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out _),
                 var other => throw new InvalidDataException($"{name}: unknown kind {other}"),
             }, $"{name} is {value.GetRawText()[..Math.Min(60, value.GetRawText().Length)]}");
