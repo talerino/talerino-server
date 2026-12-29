@@ -8,6 +8,7 @@ import { chapterOf } from "./guide";
 import { Icon, Logo } from "./icons";
 import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
 import { useModules } from "./plugins";
+import { refresh, turnOff } from "./notify";
 import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
 import { useDefaults } from "./ui";
@@ -24,6 +25,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
   const go = useNavigate();
   // Something shared from another app while signed out is picked up after signing in.
   useEffect(() => { void hasShared().then((yes) => { if (yes && window.location.pathname !== "/receipts") go("/receipts?shared=1", { replace: true }); }); }, [go]);
+  useEffect(() => { void refresh().catch(() => undefined); }, []);
   // On phones the sections scroll sideways: bring the open one into view.
   useEffect(() => { document.querySelector(".topbar nav [aria-current=page]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [pathname]);
   const all = useModules();
@@ -97,6 +99,7 @@ function AccountMenu({ me, bar }: { me?: Me; bar: string[] }) {
 
   const signOut = async () => {
     forgetJoinSecret();
+    await turnOff().catch(() => undefined); // what comes after is for whoever uses this device next
     await api.post("/api/logout");
     await dropShared();
     qc.clear();

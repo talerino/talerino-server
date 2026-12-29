@@ -8,9 +8,10 @@ namespace Ctrack.Api;
 /// <param name="StartsAt">Null: the whole day.</param>
 /// <param name="EndsOn">Null: the same day.</param>
 /// <param name="IntervalUnit">day, week, month or year; null: once.</param>
+/// <param name="RemindMinutes">So long before the start people are told, if they have switched that on; of a whole day, in full days before its morning.</param>
 /// <param name="ExpectedMinor">What it will cost. Kept as a planned cost on the event's date. Null: nothing is planned.</param>
 public sealed record EventBody(string Title, DateOnly StartsOn, TimeOnly? StartsAt = null, DateOnly? EndsOn = null, TimeOnly? EndsAt = null, string? IntervalUnit = null, int? IntervalCount = null,
-    DateOnly? RepeatUntil = null, string? Place = null, string? Who = null, string? Note = null, Guid? ProjectId = null, Guid? ItemId = null, long? ExpectedMinor = null, string? Currency = null, Guid? CommunityId = null);
+    DateOnly? RepeatUntil = null, string? Place = null, string? Who = null, string? Note = null, Guid? ProjectId = null, Guid? ItemId = null, long? ExpectedMinor = null, string? Currency = null, Guid? CommunityId = null, int? RemindMinutes = null);
 /// <param name="State">done, skipped (left out this once), or null for neither.</param>
 public sealed record EventMarkBody(DateOnly On, string? State);
 public sealed record EventEntriesBody(Guid[] EntryIds);
@@ -28,7 +29,7 @@ public static class EventEndpoints
     // nextOn: the first date that isn't over, marked as done or left out. Looks two repetitions and a year ahead, enough for "every 5 years".
     private const string EventSql = """
         select e.id, e.title, e.starts_on as "startsOn", to_char(e.starts_at, 'HH24:MI') as "startsAt", e.ends_on as "endsOn", to_char(e.ends_at, 'HH24:MI') as "endsAt",
-               e.interval_unit as "intervalUnit", e.interval_count as "intervalCount", e.repeat_until as "repeatUntil", e.place, e.who, e.note,
+               e.interval_unit as "intervalUnit", e.interval_count as "intervalCount", e.repeat_until as "repeatUntil", e.remind_minutes as "remindMinutes", e.place, e.who, e.note,
                e.project_id as "projectId", p.name as "projectName", e.item_id as "itemId", i.name as "itemName", r.id as "plannedId", r.expected_minor as "expectedMinor", r.currency::text as currency,
                e.community_id as "communityId", (e.owner_id is null) as "communityOwned", (e.owner_id = app.current_user_id()) is true as mine,
                app.can_edit_shared(e.owner_id, null, e.community_id) is true as "canEdit",
@@ -55,6 +56,7 @@ public static class EventEndpoints
         : b.IntervalCount is < 1 or > 1000 ? "Repeat count must be between 1 and 1000"
         : b.IntervalUnit is not null && b.RepeatUntil < b.StartsOn ? "The last repetition must be after the start"
         : b.Place?.Length > 200 || b.Who?.Length > 100 || b.Note?.Length > 2000 ? "The text is too long"
+        : b.RemindMinutes is < 0 or > 43_200 ? "The reminder can be at most 30 days before"
         : b.ExpectedMinor <= 0 ? "Amount must be greater than zero" : null;
 
     private static string? Text(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -62,7 +64,7 @@ public static class EventEndpoints
     private static NpgsqlCommand Values(NpgsqlCommand cmd, EventBody b) => cmd
         .P("title", b.Title.Trim(), NpgsqlDbType.Text).P("on", b.StartsOn, NpgsqlDbType.Date).P("at", b.StartsAt, NpgsqlDbType.Time).P("until", b.EndsOn ?? b.StartsOn, NpgsqlDbType.Date).P("ends", b.EndsAt, NpgsqlDbType.Time)
         .P("unit", b.IntervalUnit, NpgsqlDbType.Text).P("count", b.IntervalUnit is null ? 1 : b.IntervalCount ?? 1, NpgsqlDbType.Integer).P("last", b.IntervalUnit is null ? null : b.RepeatUntil, NpgsqlDbType.Date)
-        .P("place", Text(b.Place), NpgsqlDbType.Text).P("who", Text(b.Who), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text)
+        .P("remind", b.RemindMinutes, NpgsqlDbType.Integer).P("place", Text(b.Place), NpgsqlDbType.Text).P("who", Text(b.Who), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text)
         .P("project", b.ProjectId, NpgsqlDbType.Uuid).P("item", b.ItemId, NpgsqlDbType.Uuid).P("community", b.CommunityId, NpgsqlDbType.Uuid);
 
     /// <summary>What a new link leads to has to be visible to who makes it. One that is there already may be of somebody else's.</summary>
@@ -123,8 +125,8 @@ public static class EventEndpoints
             if (b.Currency is not null && !await ProjectEndpoints.KnownCurrencyAsync(c, t, b.Currency)) return Results.BadRequest("Select a currency from the list");
             if (!await SeesAsync(c, t, b, null, null)) return Results.NotFound();
             var id = (Guid)(await Values(Cmd(c, t, """
-                insert into app.events (owner_id, community_id, title, starts_on, starts_at, ends_on, ends_at, interval_unit, interval_count, repeat_until, place, who, note, project_id, item_id)
-                values (app.current_user_id(), @community, @title, @on, @at, @until, @ends, @unit, @count, @last, @place, @who, @note, @project, @item) returning id
+                insert into app.events (owner_id, community_id, title, starts_on, starts_at, ends_on, ends_at, interval_unit, interval_count, repeat_until, remind_minutes, place, who, note, project_id, item_id)
+                values (app.current_user_id(), @community, @title, @on, @at, @until, @ends, @unit, @count, @last, @remind, @place, @who, @note, @project, @item) returning id
                 """), b).ExecuteScalarAsync())!;
             await PlanAsync(c, t, id, b, moved: true);
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "event.create", id.ToString());
@@ -138,7 +140,7 @@ public static class EventEndpoints
             if (before is null || !await SeesAsync(c, t, b, before["project_id"] as Guid?, before["item_id"] as Guid?)) return Results.NotFound();
             if (!await CanShareWithAsync(c, t, b.CommunityId)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             await Values(Cmd(c, t, """
-                update app.events set title = @title, starts_on = @on, starts_at = @at, ends_on = @until, ends_at = @ends, interval_unit = @unit, interval_count = @count, repeat_until = @last,
+                update app.events set title = @title, starts_on = @on, starts_at = @at, ends_on = @until, ends_at = @ends, interval_unit = @unit, interval_count = @count, repeat_until = @last, remind_minutes = @remind,
                   place = @place, who = @who, note = @note, project_id = @project, item_id = @item, community_id = case when owner_id is null then community_id else @community end where id = @id
                 """), b).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             var moved = (DateOnly)before["starts_on"]! != b.StartsOn || before["interval_unit"] as string != b.IntervalUnit || (b.IntervalUnit is not null && (int)before["interval_count"]! != (b.IntervalCount ?? 1));

@@ -26,6 +26,7 @@ import { Guide } from "./pages/Guide";
 import { Inventory } from "./pages/Inventory";
 import { Ledger } from "./pages/Ledger";
 import { Lists } from "./pages/Lists";
+import { Notifications } from "./pages/Notifications";
 import { Login } from "./pages/Login";
 import { Consumables } from "./pages/Consumables";
 import { Planned } from "./pages/Planned";
@@ -125,6 +126,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/settings/receipts" element={<Agents />} />
         <Route path="/settings/plugins" element={<Plugins />} />
         <Route path="/p/:plugin/:page" element={<PluginPage />} />
+        <Route path="/settings/notifications" element={<Notifications />} />
         <Route path="/settings/ui" element={<Customize />} />
         <Route path="/settings/backups" element={<Backups />} />
         <Route path="/profile" element={<Profile />} />

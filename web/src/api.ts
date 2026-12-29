@@ -249,7 +249,7 @@ export type ForecastKind = "income" | "expense" | "saving";
 /** What something costs, whoever paid. It holds no money. */
 export interface EventRow extends Home {
   id: string; title: string; startsOn: string; /** HH:mm; null: the whole day. */ startsAt: string | null; endsOn: string; endsAt: string | null;
-  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; repeatUntil: string | null; place: string | null; who: string | null; note: string | null;
+  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; repeatUntil: string | null; /** Before the start; whole days for the whole day. */ remindMinutes: number | null; place: string | null; who: string | null; note: string | null;
   projectId: string | null; /** Null with an id: it isn't mine to see. */ projectName: string | null; itemId: string | null; itemName: string | null;
   plannedId: string | null; expectedMinor: number | null; currency: string | null; canEdit: boolean; canDelete: boolean;
   /** The next date that isn't over, done or left out; the last one that was; and the last one marked as done. */

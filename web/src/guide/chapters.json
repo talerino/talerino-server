@@ -4,6 +4,7 @@
  { "id": "receipts", "pages": ["/receipts", "/scan", "/settings/receipts", "/documents/receipts"], "slug": { "en": "scan-receipts", "sl": "skeniranje-racunov" } },
  { "id": "planned", "pages": ["/planned"], "slug": { "en": "bills-and-loans", "sl": "poloznice-in-posojila" } },
  { "id": "events", "pages": ["/events", "/calendar"], "slug": { "en": "events-and-calendar", "sl": "dogodki-in-koledar" } },
+ { "id": "notifications", "pages": ["/settings/notifications"], "slug": { "en": "notifications", "sl": "obvestila" } },
  { "id": "forecasts", "pages": ["/forecasts", "/analytics", "/cost-centres"], "slug": { "en": "budget-and-analytics", "sl": "proracun-in-analitika" } },
  { "id": "shopping", "pages": ["/shopping", "/consumables"], "slug": { "en": "purchase-lists-and-stock", "sl": "nakupovalni-seznami-in-zaloge" } },
  { "id": "assets", "pages": ["/inventory"], "slug": { "en": "assets", "sl": "premozenje" } },

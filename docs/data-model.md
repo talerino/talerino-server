@@ -20,6 +20,7 @@ Last updated: 2026-12-29
 - Documents (`documents`, `document_versions`, `document_links`, `document_readings`, `file_settings`): documents.md.
 - Loans (`loan_terms`, `loan_rates`, `loan_payments`): loans.md.
 - Saved views of Analytics (`analytics_views`): analytics.md.
+- Notifications (`push_devices`, `push_settings`, `push_sent`, `push_server`): notifications.md.
 - Events (`events`, `event_marks`, `event_entries`; their expected cost is a row of `recurring_costs`): events.md.
 - Cost centres (`cost_centres`, `cost_centre_entries`): cost-centres.md. They hold no money.
 - Forecasts (`forecasts`, `forecast_accounts`, `forecast_rows`): forecasts.md. `categories.monthly_budget_minor` is only read to start one.

@@ -226,7 +226,7 @@ public sealed partial class DemoMiddleware(RequestDelegate next, IConfiguration 
 {
     public const string Refusal = "This function is not available in the demo.";
 
-    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|plugins|sign-in|sources|integrations|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|notifications|plugins|sign-in|sources|integrations|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Closed();
 
     /// <summary>What is written about a document, such as its title and tags: text like any other here. Files stay closed.</summary>

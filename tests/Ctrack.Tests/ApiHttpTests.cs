@@ -571,6 +571,7 @@ public class ApiHttpTests
             "plugin_boxes", "plugin_computers", "plugin_questions", // what opens a plugin's own storage, and the way to one's own computer: never leave the server
             "plugin_people", // which plugins are switched on: what they are allowed is agreed to again
             "calendar_feeds", // a secret address: a new one is made in no time
+            "push_devices", "push_settings", "push_sent", "push_server", // browsers that get notifications: switched on again there
             "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", "system_backups", // paired programs: paired again
             "document_readings", // proposals the person has not taken over: read again by a click
         ];

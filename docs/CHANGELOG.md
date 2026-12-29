@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Notifications on phones and computers: before an event, and one message in the morning with payments, documents, warranties and food that are due. Turn them on under Settings, *Notifications*, on each device. A message only says how many items there are, unless you allow names and amounts.
 - Events, with a place of their own in the menu beside the calendar: appointments, birthdays, waste collection, services. They can repeat, belong to you or your household, and be linked to a project, an asset or documents. An expected cost appears under Planned; payments can be assigned to an event, so that you see what it cost. The overview shows the next seven days.
 - Documents: your own agent can read them. The search then finds words in scans and photos too, and the agent suggests a title, type, other party, dates and tags; nothing changes until you accept it. Switch it on under Settings, *Agent - OCR*. It needs the new version of the agent.
 - Agent - OCR: it can use your computer's graphics card (NVIDIA, AMD, Intel), and a larger model can be chosen. Both are in the agent's settings and need its new version.
