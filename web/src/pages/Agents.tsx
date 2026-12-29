@@ -211,7 +211,12 @@ function SettingsForm({ agent, onClose }: { agent: Agent; onClose: () => void })
           </Choose>
         </Field>
         {model === "large" && <p className="muted small">{t("The large model is downloaded to your computer once (about 7 GB). The standard model is used until the download is complete. It needs a graphics card with at least 8 GB of memory; without one, reading takes several minutes per page.")}</p>}
-        <label className="check wide"><input type="checkbox" checked={graphics} onChange={(e) => setGraphics(e.target.checked)} />{" "}{t("Use the graphics card")}</label>
+        <Field label={t("Runs on")} wide>
+          <Choose value={graphics ? "card" : "processor"} onChange={(e) => setGraphics(e.target.value === "card")}>
+            <option value="processor">{t("Processor")}</option>
+            <option value="card">{t("Graphics card")}</option>
+          </Choose>
+        </Field>
         {isOld(agent) && (graphics || model === "large") && <p className="warn">{t("This agent does not support these settings yet. Install its latest version.")}</p>}
         <Field label={t("Check every (s)")}><input inputMode="numeric" value={poll} onChange={(e) => setPoll(e.target.value)} placeholder="10" /></Field>
         <Field label={t("Image size (px)")}><input inputMode="numeric" value={side} onChange={(e) => setSide(e.target.value)} placeholder="1280" /></Field>

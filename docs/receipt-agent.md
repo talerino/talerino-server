@@ -143,7 +143,7 @@ The service runs the agent without anyone signed in. Unpack the bundle in its pe
 
 Without the rights these need, the command says so and exits with code 5. The service uses `agent.json` next to the program (`--config` is refused), and logs, `status.json` and the lock work as for `run` (run mode `service`). Messages that would go to the console go to the log file. Stopping the service stops the model and leaves state `stopped`. To install again (after moving the folder, or after an install that failed half way), run `uninstall` first.
 
-- **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too; the app and `service install` warn about it. Installing in the root of a drive is refused.
+- **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `large-model\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too; the app and `service install` warn about it. Installing in the root of a drive is refused.
 - **Linux:** systemd unit `/etc/systemd/system/ctrack-agent.service`, enabled and started at once, running as the user who ran `sudo` (or `doas`, or `pkexec` from the desktop app). It is never installed as root: from a root login, `install` is refused. The file system is read-only for it except the agent folder, and in that folder the programs, `agent.json`, `llama/` and `model/` are read-only too: the service reads untrusted photos and must not be able to change what you later run, perhaps with `sudo`. (A unit installed by an earlier version gets this with `uninstall` and `install`.) It is restarted after 60 seconds whenever it ends, except when the agent is not paired or its token is refused (exit code 2 or 3): pair again, then `sudo ./ctrack-agent service start`.
 
 ### Start at login
@@ -195,7 +195,7 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 ## GPU
 
-The bundles hold llama.cpp's Vulkan build, which works with cards from NVIDIA, AMD and Intel through their ordinary drivers. It is off until *Use the graphics card* is ticked in the agent's settings in Talerino; the processor then only prepares the pictures.
+The bundles hold llama.cpp's Vulkan build, which works with cards from NVIDIA, AMD and Intel through their ordinary drivers. It is off until *Runs on: Graphics card* is chosen in the agent's settings in Talerino; the processor then only prepares the pictures.
 
 - With several cards llama.cpp takes those on a card of their own before the graphics inside the processor. As much of the model goes onto the card as fits, the rest stays on the processor.
 - **Without a usable card**, or when the model doesn't start on it or ends in the middle of its work (its memory is full, the driver was updated, the computer slept), the agent goes on with the processor, says so in the app and its window, and tries the card again after an hour. A receipt under way is read once more, on the processor.
@@ -209,14 +209,17 @@ The bundles hold llama.cpp's Vulkan build, which works with cards from NVIDIA, A
 *Model: Large* in the agent's settings uses Qwen3.5-9B (Q4_K_M, Apache-2.0) instead of Qwen3-VL-2B. It isn't in the bundle: the agent downloads about 7 GB from Hugging Face, once, while the standard model goes on reading, goes on where a broken download ended, and changes over when it is complete. Which files exactly is part of the program (`agent/large-model.json`, with their SHA-256); anything else is thrown away.
 
 - It needs about 8 GB of memory on the graphics card, or as much free RAM without one. If it can't be started, the standard model reads and the app says so.
-- The background service may not write into the agent's folder. Then run `ctrack-agent model download` there as yourself; the service notices when it is complete.
-- When you update the agent, copy the two files with `Qwen3.5-9B` in their name from `model/` into the new folder too, or they are downloaded again.
+- It lies in a folder of its own, `large-model/`, the only one besides `logs/` that the Windows service may write into. Because of that its files are compared with their SHA-256 again before their first use after each start (some seconds); others are deleted and downloaded anew.
+- When you update the agent, you can copy `large-model/` into the new folder too; otherwise it is downloaded again.
+- `ctrack-agent model download` gets it by hand, for a folder the agent can't write to.
 
 **Is it worth it?** On the made-up receipts below both models read all 63 items of the photos and all 16 of the PDFs. Without a graphics card the large one took 311 seconds for a photo and the standard one 95 (GitHub-hosted runners, 2026-12-29). So it brings nothing on clear receipts; it is there for worn or crumpled ones and for documents. Try your own, on your computer: `ctrack-agent compare photo.jpg` (with `--document` for a document) reads a file with both and shows the results and times.
 
 Qwen3.5-4B read everything as well (146 seconds), Qwen3.5-2B 58 of 63 items (103).
 
 ## Local settings (`agent.json`)
+
+Pairing writes the address and the secret; everything else is set in Talerino. The other keys are only for special cases: what is set in Talerino comes first.
 
 | Key | Default | Meaning |
 |---|---|---|

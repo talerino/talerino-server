@@ -4,10 +4,11 @@ namespace Ctrack.ReceiptAgent;
 /// <param name="Name">Of the service, and of the program and its suggested folder.</param>
 /// <param name="Writable">Files in its folder that the Windows service may write, besides the logs.</param>
 /// <param name="Protected">Files and folders there that the Linux service may only read, besides the program itself.</param>
-public sealed record ServiceSpec(string Name, string Title, string Description, IReadOnlyList<string> Writable, IReadOnlyList<string> Protected)
+/// <param name="Folder">A folder there that the Windows service may write as a whole, besides the logs. What is in it is checked before it is used.</param>
+public sealed record ServiceSpec(string Name, string Title, string Description, IReadOnlyList<string> Writable, IReadOnlyList<string> Protected, string? Folder = null)
 {
     public static readonly ServiceSpec Receipts = new("ctrack-agent", "ctrack receipt agent", "Reads receipt photos for ctrack with a local model.",
-        ["status.json", InstanceLock.FileName], ["agent.json", "ctrack-agent-gui", "llama", "model"]);
+        ["status.json", InstanceLock.FileName], ["agent.json", "ctrack-agent-gui", "llama", "model"], "large-model");
 
     public static readonly ServiceSpec Backup = new("ctrack-backup", "ctrack backup", "Saves copies of your ctrack data on this computer.",
         ["state.json", "backup.lock"], ["backup.json"]);

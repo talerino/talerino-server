@@ -85,14 +85,14 @@ try
         case "read":
         {
             if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent read <image or PDF> [--document] [--large] [--graphics]"); return 2; }
-            if (large && !LargeModel.Current.IsHere(config)) { Console.Error.WriteLine(NoLarge); return 2; }
+            if (large && !await LargeModel.Current.IsGenuineAsync(config, cts.Token)) { Console.Error.WriteLine(NoLarge); return 2; }
             await ReadFileAsync(argList[1], large ? LargeModel.Current : null, graphics);
             return 0;
         }
         case "compare":
         {
             if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent compare <image or PDF> [--document]"); return 2; }
-            if (!LargeModel.Current.IsHere(config)) { Console.Error.WriteLine(NoLarge); return 2; }
+            if (!await LargeModel.Current.IsGenuineAsync(config, cts.Token)) { Console.Error.WriteLine(NoLarge); return 2; }
             foreach (var model in new[] { null, LargeModel.Current })
             {
                 Console.WriteLine();

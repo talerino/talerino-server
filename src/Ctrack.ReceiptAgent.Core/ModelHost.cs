@@ -42,6 +42,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     private string? _graphicsNote, _largeNote;
     private volatile string? _downloadNote;
     private CancellationTokenSource? _download;
+    private Task _downloading = Task.CompletedTask;
 
     internal ModelProcess Process { get; init; } = new();
     internal LargeModel Large { get; init; } = LargeModel.Current;
@@ -99,6 +100,7 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     private async Task StartAsync(Plan plan, CancellationToken ct)
     {
         await StopAsync(); // when the old one can't be ended this throws: no second model beside it
+        if (plan.Large && !await GenuineAsync(ct)) plan = plan with { Large = false };
         string? card = null;
         if (plan.Graphics)
         {
@@ -132,6 +134,22 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
         }
     }
 
+    /// <summary>False: something else had taken its place. It is downloaded again.</summary>
+    private async Task<bool> GenuineAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (await Large.IsGenuineAsync(config, ct)) return true;
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} the files of the large model are not the expected ones; they are downloaded again");
+            KeepDownloading(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) // it can be neither read nor deleted
+        {
+            (_noLargeBefore, _largeNote) = (DateTime.UtcNow + CarefulPause, LargeFailed);
+        }
+        return false;
+    }
+
     private async Task LaunchAsync(Plan plan, string? card, CancellationToken ct)
     {
         (config.Llama.Threads, config.Llama.ContextSize) = (plan.Threads, plan.Context);
@@ -153,12 +171,13 @@ public sealed class LlamaModelHost(AgentConfig config, TextWriter log) : IModelH
     /// <summary>In the background, while the standard model goes on reading. When it is here, <see cref="Outdated"/> says so.</summary>
     private void KeepDownloading(bool wanted)
     {
+        if (_downloading.IsCompleted) _download = null;
         if (wanted == _download is not null) return;
         _download?.Cancel();
         (_download, _downloadNote) = (null, null);
         if (!wanted) return;
         _download = new CancellationTokenSource();
-        _ = DownloadAsync(_download.Token);
+        _downloading = DownloadAsync(_download.Token);
     }
 
     private async Task DownloadAsync(CancellationToken ct)

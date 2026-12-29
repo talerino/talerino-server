@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan1 > /dev/null
           GGML_VK_VISIBLE_DEVICES=0 bundle/llama/llama-server --list-devices
-          GGML_VK_VISIBLE_DEVICES=0 timeout 900 bundle/ctrack-agent read --graphics bundle/sample-receipt.png | tee /tmp/card.txt || true
+          GGML_VK_VISIBLE_DEVICES=0 timeout 180 bundle/ctrack-agent read --graphics bundle/sample-receipt.png | tee /tmp/card.txt || true
           grep -q '^On llvmpipe' /tmp/card.txt
           # Without any: it says so and reads all the same.
           timeout 1200 bundle/ctrack-agent read --graphics bundle/sample-receipt.png | tee /tmp/no-card.txt

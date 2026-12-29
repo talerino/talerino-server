@@ -25,6 +25,30 @@ public sealed record LargeModel(string Name, ModelFile Model, ModelFile Projecto
     /// <summary>A file has its name only once it was complete and checked.</summary>
     public bool IsHere(AgentConfig config) => File.Exists(config.Resolve(Model.Path)) && File.Exists(config.Resolve(Projector.Path));
 
+    /// <summary>What was looked at since this program started: a file that hasn't changed isn't read again.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long, DateTime)> Checked = new();
+
+    /// <summary>
+    /// Whether the files are the expected ones, before they are given to llama.cpp. The background service, which opens other people's photos,
+    /// may write into their folder. Takes some seconds, once. Files that are something else are deleted.
+    /// </summary>
+    public async Task<bool> IsGenuineAsync(AgentConfig config, CancellationToken ct)
+    {
+        foreach (var file in new[] { Projector, Model })
+        {
+            var info = new FileInfo(config.Resolve(file.Path));
+            if (!info.Exists) return false;
+            if (Checked.TryGetValue(info.FullName, out var before) && before == (info.Length, info.LastWriteTimeUtc)) continue;
+            await using (var stream = info.OpenRead())
+                if (Is(file, await SHA256.HashDataAsync(stream, ct))) { Checked[info.FullName] = (info.Length, info.LastWriteTimeUtc); continue; }
+            info.Delete();
+            return false;
+        }
+        return true;
+    }
+
+    private static bool Is(ModelFile file, byte[] hash) => Convert.ToHexStringLower(hash).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Downloads what is missing. Goes on where an earlier try ended. Throws <see cref="IOException"/> or
     /// <see cref="UnauthorizedAccessException"/> when it can't be written here, and <see cref="HttpRequestException"/> when it doesn't arrive.
@@ -72,13 +96,15 @@ public sealed record LargeModel(string Name, ModelFile Model, ModelFile Projecto
                 if (to.Length < all) throw new HttpRequestException("The download broke off.");
             }
             to.Seek(0, SeekOrigin.Begin);
-            if (!Convert.ToHexStringLower(await SHA256.HashDataAsync(to, ct)).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (!Is(file, await SHA256.HashDataAsync(to, ct)))
             {
                 to.SetLength(0);
                 throw new HttpRequestException("The downloaded file is not the expected one.");
             }
         }
         File.Move(part, path, overwrite: true);
+        var there = new FileInfo(path);
+        Checked[there.FullName] = (there.Length, there.LastWriteTimeUtc);
     }
 
     /// <summary>As much as there could be where the system doesn't tell, like on a network drive: then writing fails by itself.</summary>

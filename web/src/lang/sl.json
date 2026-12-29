@@ -2314,7 +2314,6 @@
  "Standard": "Standardni",
  "Large (Qwen3.5 9B)": "Veliki (Qwen3.5 9B)",
  "The large model is downloaded to your computer once (about 7 GB). The standard model is used until the download is complete. It needs a graphics card with at least 8 GB of memory; without one, reading takes several minutes per page.": "Veliki model se enkrat prenese na vaš računalnik (približno 7 GB). Do konca prenosa se uporablja standardni model. Potrebuje grafično kartico z vsaj 8 GB pomnilnika; brez nje branje ene strani traja več minut.",
- "Use the graphics card": "Uporabi grafično kartico",
  "This agent does not support these settings yet. Install its latest version.": "Ta agent teh nastavitev še ne podpira. Namestite njegovo najnovejšo različico.",
  "The agent applies changes within one minute. Empty fields use the agent's default values. Changing the model, the graphics card, threads or context size restarts the local model.": "Agent upošteva spremembe v eni minuti. Za prazna polja veljajo privzete vrednosti agenta. Sprememba modela, grafične kartice, števila niti ali velikosti konteksta znova zažene lokalni model.",
  "Documents with suggestions from your agent: {0}.": "Dokumenti s predlogi vašega agenta: {0}.",
@@ -2345,5 +2344,8 @@
  "Accept {0}: {1}": "Sprejmi {0}: {1}",
  "Accept": "Sprejmi",
  "Accept all": "Sprejmi vse",
- "Accepted": "Sprejeto"
+ "Accepted": "Sprejeto",
+ "Runs on": "Deluje na",
+ "Processor": "Procesor",
+ "Graphics card": "Grafična kartica"
 }

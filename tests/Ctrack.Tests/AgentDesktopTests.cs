@@ -230,12 +230,13 @@ public sealed class AgentDesktopTests : IDisposable
             [
                 (WindowsDir, $"{Account}:(OI)(CI)RX"),
                 (WindowsDir + @"\logs", $"{Account}:(OI)(CI)M"),
+                (WindowsDir + @"\large-model", $"{Account}:(OI)(CI)M"), // downloaded there; checked before it is used
                 (WindowsDir + @"\status.json", $"{Account}:M"),
                 (WindowsDir + @"\agent.lock", $"{Account}:M"),
             ],
             grants.Select(c => (c.Arguments[0], ValueAfter(c, "/grant"))));
         // What is granted must exist first, and a file that is there already is left as it is (no contents).
-        Assert.Equal([null, WindowsDir + @"\logs\.keep", WindowsDir + @"\status.json", WindowsDir + @"\agent.lock"],
+        Assert.Equal([null, WindowsDir + @"\logs\.keep", WindowsDir + @"\large-model\.keep", WindowsDir + @"\status.json", WindowsDir + @"\agent.lock"],
             grants.Select(c => c.WriteFile));
         Assert.All(grants, c => Assert.Null(c.FileContents));
         // agent.json names the llama-server program: the service only reads it.

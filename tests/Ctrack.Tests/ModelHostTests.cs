@@ -278,6 +278,21 @@ public sealed class ModelHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Large_model_files_that_were_exchanged_are_fetched_again_before_they_are_used()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        foreach (var name in new[] { "large.gguf", "large-mmproj.gguf" }) File.WriteAllBytes(Path.Combine(_dir, name), Weights);
+        File.WriteAllText(Path.Combine(_dir, "large.gguf"), "something else");
+        await using var host = new LlamaModelHost(_config, TextWriter.Null) { Large = Large(), Downloads = new Files(Weights) };
+        await host.ApplyAsync(new(null, null, Large: true), CancellationToken.None);
+        Assert.Equal("model", host.ModelName);
+        for (var i = 0; i < 100 && !host.Outdated; i++) await Task.Delay(50);
+        await host.EnsureRunningAsync(CancellationToken.None);
+        Assert.Equal("large", host.ModelName);
+        Assert.DoesNotContain(Starts[..^1], s => s.Contains("large.gguf"));
+    }
+
+    [Fact]
     public async Task A_download_that_is_not_the_expected_file_is_never_used()
     {
         var large = Large(new string('0', 64));
