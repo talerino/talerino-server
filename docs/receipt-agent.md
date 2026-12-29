@@ -40,10 +40,10 @@ A PDF of several pages can take longer than the 10 minutes for which the server 
 If its owner has chosen this agent for their documents (documents.md, Read by one's own agent), it asks for the next one when no receipt is waiting (`GET /agent/documents/next`), fetches the file (`GET /agent/documents/{version}/file`) and sends back the result (`POST …/result`) or a reason (`POST …/error`). `DocumentReader`, `DocumentModel`:
 
 1. **Pages:** the first five of a PDF, or the photo, prepared like a receipt's but with at least 1536 pixels on the long side and without looking for a fiscal code.
-2. **Words:** a page's own text if it has any that makes sense; otherwise the model copies the page. An answer that goes round in circles is cut short.
+2. **Words:** a page's own text if it has any that makes sense; otherwise the model copies the page. An answer that goes round in circles is cut short, and single Cyrillic letters inside a Latin word are put right.
 3. **What it is:** one more question with the picture of the first page and the text gives title, type, other party, dates and up to three tags. A date counts only if it is printed in the text in one of the usual ways: small models like to complete what isn't there.
 
-Before each question it looks for receipts and reads those first. A page takes about as long as a receipt. The log and the status hold a document's number and the time it took, never a title or a word; how many are waiting only the owner sees, in the app.
+Before each question it looks for receipts and reads those first. A scanned page takes longer than a receipt, because every word is written down: the made-up policy `agent/samples/document-sl.png` 225 seconds where the sample receipt took 41 (GitHub-hosted runner, no graphics card, 2026-12-29). A PDF with text of its own needs only the last question. The log and the status hold a document's number and the time it took, never a title or a word; how many are waiting only the owner sees, in the app.
 
 ### Measured
 

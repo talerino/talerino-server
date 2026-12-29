@@ -54,7 +54,7 @@ public sealed partial class LlamaReceiptModel
     public async Task<string> ReadTextAsync(byte[] jpeg, CancellationToken ct)
     {
         var room = contextSize - PictureTokens(jpeg) - QuestionTokens;
-        return DocumentReader.WithoutLoops(await AskAsync(jpeg, PagePrompt, "text", null, Math.Clamp(room, 256, MaxPageTokens), ct, DocumentRole));
+        return DocumentReader.OneAlphabet(DocumentReader.WithoutLoops(await AskAsync(jpeg, PagePrompt, "text", null, Math.Clamp(room, 256, MaxPageTokens), ct, DocumentRole)));
     }
 
     public async Task<DocumentFields> ReadFieldsAsync(byte[] firstPage, string text, DocumentJob job, CancellationToken ct)
@@ -147,6 +147,15 @@ public static partial class DocumentReader
         }
         return string.Join('\n', lines).Trim();
     }
+
+    [GeneratedRegex(@"\p{L}*\p{IsBasicLatin}\p{IsCyrillic}+\p{L}*|\p{L}*\p{IsCyrillic}+[a-zA-Z]\p{L}*", RegexOptions.CultureInvariant)]
+    private static partial Regex Mixed();
+
+    private const string Cyrillic = "абвгдезиклмнопрстуфхјАБВГДЕЗИКЛМНОПРСТУФХЈ", Latin = "abvgdeziklmnoprstufhjABVGDEZIKLMNOPRSTUFHJ";
+
+    /// <summary>The model now and then writes some letters of a word in Cyrillic ("vлом"), which looks nearly right and is never found. Words that are Cyrillic as a whole stay.</summary>
+    internal static string OneAlphabet(string text) => Mixed().Replace(text, word => !word.Value.Any(char.IsAsciiLetter) ? word.Value
+        : string.Concat(word.Value.Select(c => Cyrillic.IndexOf(c) is >= 0 and var i ? Latin[i] : c)));
 
     /// <summary>Whether the text has this day in one of the ways it is written: 1. 2. 2027, 01/02/27, 2027-02-01, 1. februar 2027, February 1, 2027.</summary>
     internal static bool IsPrinted(DateOnly day, string text)

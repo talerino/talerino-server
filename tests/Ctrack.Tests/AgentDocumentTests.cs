@@ -106,6 +106,12 @@ public sealed class AgentDocumentTests : IDisposable
         Assert.Equal(ordinary, DocumentReader.WithoutLoops(ordinary));
     }
 
+    [Theory]
+    [InlineData("- vлом in rop", "- vlom in rop")]
+    [InlineData("Зavarovalnica, dom", "Zavarovalnica, dom")]
+    [InlineData("Договор о закупу 5 kg", "Договор о закупу 5 kg")]
+    public void Letters_of_another_alphabet_inside_a_word(string read, string kept) => Assert.Equal(kept, DocumentReader.OneAlphabet(read));
+
     [Fact]
     public void The_owners_words_are_offered_and_stay_words()
     {
