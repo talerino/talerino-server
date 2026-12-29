@@ -7,6 +7,9 @@ using Ctrack.Versions;
 //   ctrack-agent pair <server-url> <code> [--name "Home PC"]   link this agent to your ctrack account
 //   ctrack-agent run                                         wait for receipts and read them (default)
 //   ctrack-agent read <image or PDF>                         read one receipt and print the result (test)
+//                [--document] [--large] [--graphics]         as another document; with the large model; on the graphics card
+//   ctrack-agent compare <image or PDF> [--document]         read it with each model that is here, on the graphics card if there is one
+//   ctrack-agent model [download]                            which models are here; get the large one (about 7 GB)
 //   ctrack-agent status                                      show settings and check the server
 //   ctrack-agent service install|uninstall|start|stop|status run in the background without anyone signed in
 //   ctrack-agent --version                                   the number of this build
@@ -33,8 +36,10 @@ if (nameIndex >= 0 && nameIndex + 1 < argList.Count)
 }
 
 var asService = argList.Remove("--service");
+var (asDocument, large, graphics) = (argList.Remove("--document"), argList.Remove("--large"), argList.Remove("--graphics"));
 
 var command = argList.Count > 0 ? argList[0] : "run";
+const string NoLarge = "The large model is not here. Get it with: ctrack-agent model download (about 7 GB)";
 AgentConfig config;
 var unreadable = false;
 try { config = AgentConfig.Load(configPath); }
@@ -79,19 +84,41 @@ try
         }
         case "read":
         {
-            if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent read <image or PDF>"); return 2; }
-            var bytes = await File.ReadAllBytesAsync(argList[1], cts.Token);
-            var type = bytes.AsSpan().StartsWith("%PDF-"u8) ? PdfPages.ContentType : "image/jpeg"; // pictures tell their kind themselves
-            await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token);
-            var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress), contextSize: config.Llama.ContextSize);
-            var started = DateTime.UtcNow;
-            var result = await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token, Console.Error);
-            Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent read <image or PDF> [--document] [--large] [--graphics]"); return 2; }
+            if (large && !LargeModel.Current.IsHere(config)) { Console.Error.WriteLine(NoLarge); return 2; }
+            await ReadFileAsync(argList[1], large ? LargeModel.Current : null, graphics);
+            return 0;
+        }
+        case "compare":
+        {
+            if (argList.Count < 2) { Console.Error.WriteLine("Usage: ctrack-agent compare <image or PDF> [--document]"); return 2; }
+            if (!LargeModel.Current.IsHere(config)) { Console.Error.WriteLine(NoLarge); return 2; }
+            foreach (var model in new[] { null, LargeModel.Current })
             {
-                WriteIndented = true,
-                Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // show č, š, ž as they are
-            }));
-            Console.WriteLine($"Read in {(DateTime.UtcNow - started).TotalSeconds:0} s");
+                Console.WriteLine();
+                Console.WriteLine($"===== {model?.Name ?? $"{Path.GetFileNameWithoutExtension(config.Llama.Model)} (standard)"} =====");
+                await ReadFileAsync(argList[1], model, onCard: true);
+            }
+            return 0;
+        }
+        case "model":
+        {
+            if (argList.Count > 1 && argList[1] != "download") { Console.Error.WriteLine("Usage: ctrack-agent model [download]"); return 2; }
+            var it = LargeModel.Current;
+            if (argList.Count > 1 && !it.IsHere(config))
+            {
+                var said = DateTime.MinValue;
+                await it.DownloadAsync(config, (file, there, all) =>
+                {
+                    if (there < all && DateTime.UtcNow - said < TimeSpan.FromSeconds(1)) return;
+                    said = DateTime.UtcNow;
+                    Console.Write($"\r{Path.GetFileName(file.Path)}: {there / 1e9:0.00} of {all / 1e9:0.00} GB   ");
+                    if (there == all) { Console.WriteLine(); Console.WriteLine("Checking the file ..."); }
+                }, cts.Token);
+            }
+            Console.WriteLine($"Standard: {config.Llama.Model} ({(File.Exists(config.Resolve(config.Llama.Model)) ? "found" : "MISSING")})");
+            Console.WriteLine($"Large:    {it.Model.Path} ({(it.IsHere(config) ? "found" : "not here; get it with: ctrack-agent model download")})");
+            Console.WriteLine("Which one reads is chosen in Talerino: Settings, Agent - OCR.");
             return 0;
         }
         case "status":
@@ -116,7 +143,7 @@ try
         case "service":
             return ServiceCli.Run(argList.Count > 1 ? argList[1] : "", config, configIndex >= 0);
         default:
-            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, read, status, service.");
+            Console.Error.WriteLine($"Unknown command '{command}'. Commands: pair, run, read, compare, model, status, service.");
             return 2;
     }
 }
@@ -133,6 +160,25 @@ catch (Exception ex) when (Expected(ex))
 {
     Console.Error.WriteLine(ex.Message);
     return 1;
+}
+
+async Task ReadFileAsync(string path, LargeModel? which, bool onCard)
+{
+    var bytes = await File.ReadAllBytesAsync(path, cts.Token);
+    var type = bytes.AsSpan().StartsWith("%PDF-"u8) ? PdfPages.ContentType : "image/jpeg"; // pictures tell their kind themselves
+    await using var llama = await LlamaServer.StartAsync(config, Console.Out, cts.Token, which, onCard);
+    if (onCard) Console.WriteLine(llama.Device is { } card ? $"On {card}" : LlamaModelHost.NoCard);
+    var model = new LlamaReceiptModel(LlamaReceiptModel.Client(llama.BaseAddress), contextSize: config.Llama.ContextSize);
+    var started = DateTime.UtcNow;
+    object result = asDocument
+        ? await DocumentReader.ReadAsync(model, bytes, new DocumentJob(Guid.Empty, type), config.MaxImageSide, question => question(), cts.Token, Console.Error)
+        : await ReceiptReader.ReadAsync(model, bytes, type, config.MaxImageSide, DateOnly.FromDateTime(DateTime.Now), cts.Token, Console.Error);
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, // show č, š, ž as they are
+    }));
+    Console.WriteLine($"Read in {(DateTime.UtcNow - started).TotalSeconds:0} s");
 }
 
 static bool Expected(Exception ex) => ex is IOException or UnauthorizedAccessException or InvalidOperationException

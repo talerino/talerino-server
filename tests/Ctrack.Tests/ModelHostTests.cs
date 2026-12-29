@@ -21,8 +21,11 @@ public sealed class ModelHostTests : IDisposable
         File.WriteAllText(script, """
             #!/bin/sh
             cd "$(dirname "$0")"
+            if [ "$1" = "--list-devices" ]; then echo "Available devices:"; cat cards 2>/dev/null || echo "  (none)"; exit 0; fi
             echo "$$ $*" >> starts
             [ -e broken ] && exit 1
+            case "$*" in *"--device none"*) ;; *) [ -e broken-card ] && exit 1 ;; esac
+            case "$*" in *large.gguf*) [ -e broken-large ] && exit 1 ;; esac
             while [ "$1" != "--port" ]; do shift; done
             exec python3 -c '
             import json, os, sys, http.server
@@ -68,7 +71,7 @@ public sealed class ModelHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) return;
         await using var host = new LlamaModelHost(_config, TextWriter.Null);
-        await host.ApplyAsync(null, null, CancellationToken.None);
+        await host.ApplyAsync(new(null, null), CancellationToken.None);
         File.WriteAllText(Broken, "");
         await KillAsync();
         for (var i = 0; i < 2; i++)
@@ -89,13 +92,13 @@ public sealed class ModelHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) return;
         await using var host = new LlamaModelHost(_config, TextWriter.Null);
-        await host.ApplyAsync(1, 2048, CancellationToken.None);
+        await host.ApplyAsync(new(1, 2048), CancellationToken.None);
         File.WriteAllText(Broken, "");
-        await Assert.ThrowsAsync<InvalidOperationException>(() => host.ApplyAsync(2, 4096, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.ApplyAsync(new(2, 4096), CancellationToken.None));
         File.Delete(Broken);
         await host.EnsureRunningAsync(CancellationToken.None);
         Assert.Contains("-c 4096", Starts[^1]);
-        Assert.EndsWith("-t 2", Starts[^1]);
+        Assert.Contains("-t 2 ", Starts[^1]);
     }
 
     [Fact]
@@ -123,15 +126,15 @@ public sealed class ModelHostTests : IDisposable
         {
             Process = new ModelProcess { Kill = process => { if (refuse) throw new Win32Exception(5); process.Kill(entireProcessTree: true); } },
         };
-        await host.ApplyAsync(1, null, CancellationToken.None);
+        await host.ApplyAsync(new(1, null), CancellationToken.None);
         using var old = LastStarted();
-        await Assert.ThrowsAsync<Win32Exception>(() => host.ApplyAsync(2, null, CancellationToken.None));
+        await Assert.ThrowsAsync<Win32Exception>(() => host.ApplyAsync(new(2, null), CancellationToken.None));
         Assert.False(old.HasExited);
         Assert.Single(Starts);
         refuse = false;
         await host.EnsureRunningAsync(CancellationToken.None);
         Assert.True(old.WaitForExit(5000));
-        Assert.EndsWith("-t 2", Starts[^1]);
+        Assert.Contains("-t 2 ", Starts[^1]);
         Assert.Equal(2, Starts.Length);
         Assert.True(host.IsRunning);
     }
@@ -142,8 +145,8 @@ public sealed class ModelHostTests : IDisposable
         if (!OperatingSystem.IsLinux()) return;
         var log = new StringWriter();
         await using var host = new LlamaModelHost(_config, log) { Process = new ModelProcess { Protect = _ => false } };
-        await host.ApplyAsync(1, null, CancellationToken.None);
-        await host.ApplyAsync(2, null, CancellationToken.None);
+        await host.ApplyAsync(new(1, null), CancellationToken.None);
+        await host.ApplyAsync(new(2, null), CancellationToken.None);
         Assert.Equal(2, Starts.Length);
         Assert.Single(log.ToString().Split('\n'), line => line.Contains("llama-server can stay behind"));
     }
@@ -155,9 +158,9 @@ public sealed class ModelHostTests : IDisposable
         if (!OperatingSystem.IsLinux()) return;
         await using (var old = new LlamaModelHost(_config, TextWriter.Null))
         {
-            await old.ApplyAsync(null, null, CancellationToken.None);
+            await old.ApplyAsync(new(null, null), CancellationToken.None);
             await using var host = new LlamaModelHost(_config, TextWriter.Null);
-            await host.ApplyAsync(null, null, CancellationToken.None);
+            await host.ApplyAsync(new(null, null), CancellationToken.None);
             await Task.Delay(1000); // one that can't have the port has ended by now
             using var running = LastStarted();
             Assert.False(running.HasExited);
@@ -172,9 +175,116 @@ public sealed class ModelHostTests : IDisposable
         _config.Llama.ExternalUrl = "http://127.0.0.1:9";
         var log = new StringWriter();
         await using var host = new LlamaModelHost(_config, log);
-        await host.ApplyAsync(null, null, CancellationToken.None);
+        await host.ApplyAsync(new(null, null), CancellationToken.None);
         await host.EnsureRunningAsync(CancellationToken.None);
         Assert.True(host.IsRunning);
         Assert.DoesNotContain("is not running", log.ToString());
+    }
+
+    // ---------- graphics card and the large model ----------
+
+    private void Cards(params string[] cards) => File.WriteAllLines(Path.Combine(_dir, "cards"), cards);
+    private const string Nvidia = "  Vulkan1: NVIDIA GeForce RTX 3060 (12288 MiB, 11500 MiB free)", Intel = "  Vulkan0: Intel(R) UHD Graphics 770 (RPL-S) (32000 MiB, 30000 MiB free)";
+
+    [Fact]
+    public async Task The_graphics_card_is_used_only_when_chosen_and_the_processor_when_it_fails()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Cards(Intel, Nvidia);
+        await using var host = new LlamaModelHost(_config, TextWriter.Null) { CarefulPause = TimeSpan.FromSeconds(4) };
+        await host.ApplyAsync(new(null, null), CancellationToken.None);
+        Assert.Contains("--device none", Starts[^1]); // llama.cpp alone would take the card
+        Assert.Null(host.Device);
+        await host.ApplyAsync(new(null, null, Graphics: true), CancellationToken.None);
+        Assert.DoesNotContain("--device", Starts[^1]);
+        Assert.Equal(("NVIDIA GeForce RTX 3060", null), (host.Device, host.Note));
+
+        // It ends in the middle of its work (a sleeping computer, full memory): on with the processor, and later the card once more.
+        await KillAsync();
+        await host.EnsureRunningAsync(CancellationToken.None);
+        Assert.Contains("--device none", Starts[^1]);
+        Assert.Equal((null, LlamaModelHost.CardFailed, false), (host.Device, host.Note, host.Outdated));
+        await Task.Delay(4100);
+        Assert.True(host.Outdated);
+        File.WriteAllText(Path.Combine(_dir, "broken-card"), "");
+        await host.EnsureRunningAsync(CancellationToken.None);
+        Assert.Equal((null, true, LlamaModelHost.CardFailed), (host.Device, host.IsRunning, host.Note));
+
+        // No card: it says so, and runs. Switched off: nothing to say.
+        File.Delete(Path.Combine(_dir, "cards"));
+        await host.ApplyAsync(new(null, null), CancellationToken.None);
+        Assert.Null(host.Note);
+        await host.ApplyAsync(new(null, null, Graphics: true), CancellationToken.None);
+        Assert.Equal((LlamaModelHost.NoCard, true, false), (host.Note, host.IsRunning, host.Outdated));
+    }
+
+    [Theory]
+    [InlineData("Available devices:\n  (none)", null)]
+    [InlineData("load_backend: loaded\nAvailable devices:\r\n  Vulkan0: AMD Radeon(TM) Graphics (16000 MiB, 15000 MiB free)\r\n  Vulkan1: AMD Radeon RX 7800 XT (16368 MiB, 16000 MiB free)\r\n", "AMD Radeon RX 7800 XT")]
+    [InlineData("  Vulkan0: AMD Radeon 780M Graphics (16000 MiB, 15000 MiB free)\n  Vulkan1: Intel(R) Arc(TM) A770 Graphics (16000 MiB, 15000 MiB free)", "Intel(R) Arc(TM) A770 Graphics")]
+    [InlineData("  Vulkan0: Intel(R) Iris(R) Xe Graphics (16000 MiB, 15000 MiB free)", "Intel(R) Iris(R) Xe Graphics")]
+    public void The_name_of_the_card(string said, string? name) => Assert.Equal(name, LlamaServer.Card(said));
+
+    private sealed class Files(byte[] content) : HttpMessageHandler
+    {
+        public List<string?> Ranges { get; } = [];
+        /// <summary>The first answers break off after so many bytes.</summary>
+        public int BreakAfter { get; set; } = -1;
+        public TaskCompletionSource? Until { get; init; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Until is not null) await Until.Task.WaitAsync(ct);
+            Ranges.Add(request.Headers.Range?.ToString());
+            var from = (int)(request.Headers.Range?.Ranges.Single().From ?? 0);
+            var rest = content[from..];
+            var answer = new HttpResponseMessage(from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK) { Content = new ByteArrayContent(BreakAfter >= 0 ? rest[..BreakAfter] : rest) };
+            answer.Content.Headers.ContentLength = rest.Length;
+            BreakAfter = -1;
+            return answer;
+        }
+    }
+
+    private static readonly byte[] Weights = [.. Enumerable.Range(0, 5000).Select(i => (byte)i)];
+    private static LargeModel Large(string? sha = null)
+    {
+        sha ??= Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Weights));
+        return new("Large", new("http://localhost/m", "large.gguf", sha), new("http://localhost/p", "large-mmproj.gguf", sha), ["--reasoning-budget", "0"]);
+    }
+
+    [Fact]
+    public async Task The_large_model_is_fetched_beside_the_standard_one_and_then_used()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var files = new Files(Weights) { BreakAfter = 1000, Until = new() };
+        await using var host = new LlamaModelHost(_config, TextWriter.Null) { Large = Large(), Downloads = files, DownloadPause = TimeSpan.FromMilliseconds(50), CarefulPause = TimeSpan.FromHours(1) };
+        await host.ApplyAsync(new(null, null, Large: true), CancellationToken.None);
+        Assert.Equal(("model", true, false), (host.ModelName, host.IsRunning, host.Outdated)); // it reads meanwhile
+        Assert.StartsWith("Downloading the large model", host.Note);
+        files.Until.SetResult();
+        for (var i = 0; i < 100 && !host.Outdated; i++) await Task.Delay(50);
+        Assert.Equal([null, "bytes=1000-", null], files.Ranges); // on from where it broke off, then the second file
+        await host.EnsureRunningAsync(CancellationToken.None);
+        Assert.Equal(("large", null, false), (host.ModelName, host.Note, host.Outdated));
+        Assert.Contains("large-mmproj.gguf", Starts[^1]);
+        Assert.Contains("--reasoning-budget 0", Starts[^1]);
+
+        // Too much for this computer: back to the standard one, and it says so.
+        File.WriteAllText(Path.Combine(_dir, "broken-large"), "");
+        await KillAsync();
+        await host.EnsureRunningAsync(CancellationToken.None);
+        Assert.Equal(("model", LlamaModelHost.LargeFailed, true, false), (host.ModelName, host.Note, host.IsRunning, host.Outdated));
+        await host.ApplyAsync(new(null, null), CancellationToken.None);
+        Assert.Null(host.Note);
+    }
+
+    [Fact]
+    public async Task A_download_that_is_not_the_expected_file_is_never_used()
+    {
+        var large = Large(new string('0', 64));
+        await Assert.ThrowsAsync<HttpRequestException>(() => large.DownloadAsync(_config, (_, _, _) => { }, CancellationToken.None, new Files(Weights)));
+        Assert.False(large.IsHere(_config));
+        Assert.Equal(0, new FileInfo(Path.Combine(_dir, "large-mmproj.gguf.part")).Length); // the next try starts anew
+        // What is part of the program names exact files.
+        Assert.All(new[] { LargeModel.Current.Model, LargeModel.Current.Projector }, f => Assert.Matches("^https://huggingface.co/.+/resolve/[0-9a-f]{40}/.+ [0-9a-f]{64}$", $"{f.Url} {f.Sha256}"));
     }
 }

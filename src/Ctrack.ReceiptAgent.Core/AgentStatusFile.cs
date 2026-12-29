@@ -8,10 +8,12 @@ namespace Ctrack.ReceiptAgent;
 /// </summary>
 /// <param name="Connection">connecting, connected, or offline.</param>
 /// <param name="RunMode">cli, app or service.</param>
+/// <param name="Device">The graphics card in use; null: the processor.</param>
+/// <param name="Note">About the model: how far a download is, why the processor is used.</param>
 public sealed record AgentStatus(
     string Connection, string State, int Read, int Failed, double? LastSeconds, string? LastError, DateTime? NextRetryAt,
     string Model, int? PollSeconds, int? Threads, int? ContextSize, bool Paused, string Version, string RunMode,
-    int ProcessId, DateTime UpdatedAt);
+    int ProcessId, DateTime UpdatedAt, string? Device = null, string? Note = null);
 
 public static class AgentStatusFile
 {

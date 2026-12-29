@@ -14,6 +14,8 @@ namespace Ctrack.ReceiptAgent;
 public static class PdfWorker
 {
     internal const string Argument = "read-pdf-pages";
+    /// <summary>Second argument: of a longer file only the first pages, instead of refusing it.</summary>
+    internal const string OnlyFirst = "only-first";
 
     /// <summary>Exit codes.</summary>
     internal const int Done = 0, Damaged = 20, Protected = 21, TooManyPages = 22, NoPages = 23, NoPdfium = 24, NoLimit = 25;
@@ -33,18 +35,18 @@ public static class PdfWorker
     /// </summary>
     public static int? Run(string[] args)
     {
-        if (args is not [Argument])
+        if (args is not ([Argument] or [Argument, OnlyFirst]))
         {
             PdfPages.RememberProgram();
             return null;
         }
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
-        return Open(input, output, LimitItself);
+        return Open(input, output, LimitItself, args.Length > 1);
     }
 
     /// <param name="limit">Sets the limits; false when the memory can't be limited. Then the file is not even read.</param>
-    internal static int Open(Stream input, Stream output, Func<bool> limit)
+    internal static int Open(Stream input, Stream output, Func<bool> limit, bool onlyFirst = false)
     {
         try
         {
@@ -52,7 +54,7 @@ public static class PdfWorker
             using var buffered = new BufferedStream(output, 1 << 16);
             using var file = new MemoryStream();
             input.CopyTo(file);
-            return Read(file.ToArray(), buffered);
+            return Read(file.ToArray(), buffered, onlyFirst);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
@@ -64,7 +66,7 @@ public static class PdfWorker
         }
     }
 
-    private static int Read(byte[] file, Stream output)
+    private static int Read(byte[] file, Stream output, bool onlyFirst)
     {
         Pdfium.FPDF_InitLibrary();
         var pinned = GCHandle.Alloc(file, GCHandleType.Pinned); // PDFium reads from it until the document is closed
@@ -75,7 +77,8 @@ public static class PdfWorker
             if (document == IntPtr.Zero) return Pdfium.FPDF_GetLastError() == Pdfium.PasswordError ? Protected : Damaged;
             var count = Pdfium.FPDF_GetPageCount(document);
             if (count <= 0) return NoPages;
-            if (count > MaxPages) return TooManyPages;
+            if (count > MaxPages && !onlyFirst) return TooManyPages;
+            count = Math.Min(count, MaxPages);
             using var writer = new BinaryWriter(output);
             writer.Write(count);
             for (var i = 0; i < count; i++)

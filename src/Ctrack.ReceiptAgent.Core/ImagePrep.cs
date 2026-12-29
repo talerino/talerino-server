@@ -52,6 +52,13 @@ public static class ImagePrep
     internal static PreparedPhoto PreparePage(Mat page, int maxSide, TextWriter? log) =>
         Prepare(page, maxSide, _ => null, FiscalCodeReader.Read, _ => null, log);
 
+    /// <summary>A photo of a document, as a receipt's, but nobody looks for a fiscal code.</summary>
+    internal static PreparedPhoto PrepareDocument(byte[] input, string contentType, int maxSide, TextWriter? log) =>
+        Prepare(input, contentType, maxSide, ReceiptStraightener.Straighten, (_, _) => null, Lighting.Even, log);
+
+    internal static PreparedPhoto PrepareDocumentPage(Mat page, int maxSide, TextWriter? log) =>
+        Prepare(page, maxSide, _ => null, (_, _) => null, _ => null, log);
+
     private static PreparedPhoto Prepare(Mat photo, int maxSide,
         Func<Mat, Mat?> find, Func<Mat, Mat?, FiscalCode?> readCode, Func<Mat, Mat?> light, TextWriter? log)
     {

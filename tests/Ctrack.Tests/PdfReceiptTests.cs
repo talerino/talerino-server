@@ -98,6 +98,26 @@ public sealed class PdfReceiptTests
     // ---------- reading ----------
 
     /// <summary>Answers one result after the other and keeps what it was shown.</summary>
+    private sealed class Documents : IDocumentModel
+    {
+        public int Pages { get; private set; }
+        public Task<string> ReadTextAsync(byte[] jpeg, CancellationToken ct) { Pages++; return Task.FromResult("read by the model"); }
+        public Task<DocumentFields> ReadFieldsAsync(byte[] firstPage, string text, DocumentJob job, CancellationToken ct) => Task.FromResult(new DocumentFields(null, null, null, null, null, []));
+    }
+
+    [Fact]
+    public async Task Of_a_long_document_the_first_pages_are_read_and_only_those_without_text_by_the_model()
+    {
+        var lease = Text("Lease between the owner and the tenant", "The rent is paid at the beginning of each month"); // no digits: not text enough for a receipt
+        using var picture = new Mat(400, 300, MatType.CV_8UC3, Scalar.White);
+        Cv2.Rectangle(picture, new Rect(50, 50, 100, 20), Scalar.Black, -1);
+        var model = new Documents();
+        var result = await DocumentReader.ReadAsync(model, Pdf([lease, Scan(picture), .. Enumerable.Repeat(lease, 6)]), new DocumentJob(Guid.Empty, PdfPages.ContentType), 1280, work => work(), CancellationToken.None);
+        Assert.Equal(1, model.Pages);
+        Assert.Equal(4, result.Text.Split("Lease between the owner").Length - 1);
+        Assert.Contains("read by the model", result.Text);
+    }
+
     private sealed class Model(params ReceiptResult[] results) : IReceiptModel
     {
         public List<(byte[] Jpeg, string? Text)> Shown { get; } = [];

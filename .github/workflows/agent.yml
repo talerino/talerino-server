@@ -107,6 +107,41 @@ jobs:
           timeout 1200 bundle/ctrack-agent read "$RUNNER_TEMP/sample.pdf" | tee /tmp/read-pdf.txt
           grep -q '"totalMinor": 1662' /tmp/read-pdf.txt || { echo "The model did not read the total 16.62"; exit 1; }
 
+      - name: Smoke test (a scanned document)
+        if: matrix.rid == 'linux-x64'
+        run: |
+          timeout 1200 bundle/ctrack-agent read --document agent/samples/document-sl.png | tee /tmp/document.txt
+          for says in 'ZAVAROVALNICA PRIMER' '214,60' '"validUntil": "2028-02-29"'; do
+            grep -qi -- "$says" /tmp/document.txt || { echo "Not read: $says"; exit 1; }
+          done
+
+      - name: Smoke test (on a graphics card made of software)
+        if: matrix.rid == 'linux-x64'
+        # The runner has no graphics card. Mesa's software one takes the same way through llama.cpp; it is only shown when it is named. It is
+        # too slow to wait for an answer: that the model loads on it and is asked is what is looked at.
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq mesa-vulkan-drivers libvulkan1 > /dev/null
+          GGML_VK_VISIBLE_DEVICES=0 bundle/llama/llama-server --list-devices
+          GGML_VK_VISIBLE_DEVICES=0 timeout 900 bundle/ctrack-agent read --graphics bundle/sample-receipt.png | tee /tmp/card.txt || true
+          grep -q '^On llvmpipe' /tmp/card.txt
+          # Without any: it says so and reads all the same.
+          timeout 1200 bundle/ctrack-agent read --graphics bundle/sample-receipt.png | tee /tmp/no-card.txt
+          grep -q 'No graphics card' /tmp/no-card.txt
+          grep -q '"totalMinor": 1662' /tmp/no-card.txt
+
+      - name: The large model is still there, and the expected one
+        if: matrix.rid == 'linux-x64'
+        # Only asked for: Hugging Face says the SHA-256 of a file in the header of its answer.
+        run: |
+          set -euo pipefail
+          for part in model projector; do
+            URL=$(jq -r ".$part.url" agent/large-model.json); SHA=$(jq -r ".$part.sha256" agent/large-model.json)
+            GOT=$(curl -sI --retry 3 "$URL" | tr -d '\r"' | awk 'tolower($1) == "x-linked-etag:" { print $2 }')
+            echo "$part: $GOT"
+            [ "$GOT" = "$SHA" ]
+          done
+
       - name: The desktop app runs the model and ends it on SIGTERM
         if: matrix.rid == 'linux-x64'
         # The bundle's own files, linked into a folder where it can write its log and status, with a made-up pairing and no server.

@@ -42,11 +42,15 @@ public static class PdfPages
     public static Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, int maxSide, TextWriter? log, CancellationToken ct, TimeSpan? limit = null) =>
         ReadAsync(pdf, page => ImagePrep.PreparePage(page, maxSide, log), ct, limit ?? Limit);
 
-    internal static async Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, Func<Mat, PreparedPhoto> prepare, CancellationToken ct, TimeSpan limit)
+    /// <summary>The first pages of a document of any length. A page of words alone is text too.</summary>
+    internal static Task<IReadOnlyList<PreparedPhoto>> ReadDocumentAsync(byte[] pdf, int maxSide, TextWriter? log, CancellationToken ct) =>
+        ReadAsync(pdf, page => ImagePrep.PrepareDocumentPage(page, maxSide, log), ct, Limit, document: true);
+
+    internal static async Task<IReadOnlyList<PreparedPhoto>> ReadAsync(byte[] pdf, Func<Mat, PreparedPhoto> prepare, CancellationToken ct, TimeSpan limit, bool document = false)
     {
         // Tests call this from a program that isn't the agent's.
         var (program, arguments) = _program ?? ("dotnet", [Path.Combine(AppContext.BaseDirectory, "ctrack-agent.dll")]);
-        var info = HiddenProgram.Info(program, [.. arguments, PdfWorker.Argument]);
+        var info = HiddenProgram.Info(program, [.. arguments, PdfWorker.Argument, .. document ? [PdfWorker.OnlyFirst] : Array.Empty<string>()]);
         info.RedirectStandardInput = true;
         using var process = Process.Start(info) ?? throw new InvalidOperationException("The PDF reader could not be started.");
         if (OperatingSystem.IsWindows()) EndWithParent.Add(process);
@@ -75,7 +79,7 @@ public static class PdfPages
         {
             waiting.Stop();
             stop.CancelAfter(Timeout.InfiniteTimeSpan);
-            try { return Prepare(grey, width, height, text, prepare); }
+            try { return Prepare(grey, width, height, text, prepare, document ? 0 : 5); }
             finally
             {
                 var left = limit - waiting.Elapsed;
@@ -151,21 +155,21 @@ public static class PdfPages
     }
 
     /// <summary>Null for an empty page: the model would invent something.</summary>
-    private static PreparedPhoto? Prepare(byte[] grey, int width, int height, string text, Func<Mat, PreparedPhoto> prepare)
+    private static PreparedPhoto? Prepare(byte[] grey, int width, int height, string text, Func<Mat, PreparedPhoto> prepare, int leastDigits)
     {
         if (grey.Max() - grey.Min() < 16) return null;
         using var page = new Mat(height, width, MatType.CV_8UC1);
         Marshal.Copy(grey, 0, page.Data, grey.Length); // a new Mat has no gaps between its rows
         using var colour = new Mat();
         Cv2.CvtColor(page, colour, ColorConversionCodes.GRAY2BGR);
-        return prepare(colour) with { Text = Usable(text) ? text : null };
+        return prepare(colour) with { Text = Usable(text, leastDigits) ? text : null };
     }
 
     /// <summary>
     /// Whether the text is worth showing to the model: words and amounts, not only a page number, and not the nonsense that
     /// comes from fonts which don't say what their characters mean.
     /// </summary>
-    internal static bool Usable(string text)
+    internal static bool Usable(string text, int leastDigits = 5)
     {
         var (good, strange, digits) = (0, 0, 0);
         foreach (var c in text)
@@ -174,6 +178,6 @@ public static class PdfPages
             if (char.IsLetterOrDigit(c)) good++;
             else if (c == '\uFFFD' || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.OtherNotAssigned) strange++;
         }
-        return good >= 30 && digits >= 5 && strange * 20 <= good;
+        return good >= 30 && digits >= leastDigits && strange * 20 <= good;
     }
 }

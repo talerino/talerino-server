@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace Ctrack.ReceiptAgent;
 
@@ -22,7 +23,7 @@ internal sealed class ModelProcess
 }
 
 /// <summary>Starts the bundled llama-server on 127.0.0.1, waits until the model is loaded, and stops it on exit.</summary>
-public sealed class LlamaServer : IAsyncDisposable
+public sealed partial class LlamaServer : IAsyncDisposable
 {
     private readonly ModelProcess _rules;
     private readonly Queue<string> _tail = new();
@@ -36,16 +37,21 @@ public sealed class LlamaServer : IAsyncDisposable
 
     public Uri BaseAddress { get; private set; } = new("http://127.0.0.1/");
 
-    public static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct)
+    /// <summary>The graphics card it was started on; null: the processor.</summary>
+    public string? Device { get; private set; }
+
+    /// <param name="large">Instead of the model in the settings.</param>
+    /// <param name="graphics">On the graphics card, if there is one.</param>
+    public static async Task<LlamaServer> StartAsync(AgentConfig config, TextWriter log, CancellationToken ct, LargeModel? large = null, bool graphics = false)
     {
-        var server = Launch(config, log, new ModelProcess());
+        var server = Launch(config, log, new ModelProcess(), large, graphics ? await CardAsync(config, ct) : null);
         try { await server.WaitUntilReadyAsync(log, ct); }
         catch { await server.DisposeAsync(); throw; }
         return server;
     }
 
     /// <summary>Starts the process; the model still has to load (<see cref="WaitUntilReadyAsync"/>). The caller ends it, whatever happens.</summary>
-    internal static LlamaServer Launch(AgentConfig config, TextWriter log, ModelProcess rules)
+    internal static LlamaServer Launch(AgentConfig config, TextWriter log, ModelProcess rules, LargeModel? large = null, string? card = null)
     {
         var server = new LlamaServer(rules);
         var o = config.Llama;
@@ -58,8 +64,8 @@ public sealed class LlamaServer : IAsyncDisposable
         }
 
         var exe = config.Resolve(o.Executable);
-        var model = config.Resolve(o.Model);
-        var mmproj = config.Resolve(o.Mmproj);
+        var model = config.Resolve(large?.Model.Path ?? o.Model);
+        var mmproj = config.Resolve(large?.Projector.Path ?? o.Mmproj);
         foreach (var (what, path) in new[] { ("llama-server", exe), ("model", model), ("vision projector", mmproj) })
             if (!File.Exists(path)) throw new FileNotFoundException($"The {what} was not found at {path}. Is the bundle complete?");
 
@@ -73,12 +79,14 @@ public sealed class LlamaServer : IAsyncDisposable
             "-c", o.ContextSize.ToString(), "--jinja");
         psi.WorkingDirectory = Path.GetDirectoryName(exe)!;
         if (o.Threads > 0) { psi.ArgumentList.Add("-t"); psi.ArgumentList.Add(o.Threads.ToString()); }
+        foreach (var a in large?.Arguments ?? []) psi.ArgumentList.Add(a);
+        // On the card llama.cpp itself takes the best one and as much of the model as fits. Without being told, it would take it always.
+        if (card is null && !o.ExtraArgs.Any(a => a is "-ngl" or "--gpu-layers" or "--n-gpu-layers" or "-dev" or "--device")) { psi.ArgumentList.Add("--device"); psi.ArgumentList.Add("none"); }
         foreach (var a in o.ExtraArgs) psi.ArgumentList.Add(a);
-        // Bundled shared libraries live next to the server binary.
-        if (OperatingSystem.IsLinux())
-            psi.Environment["LD_LIBRARY_PATH"] = psi.WorkingDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+        FindLibraries(psi);
 
-        log.WriteLine($"Starting local model ({Path.GetFileName(model)}) ...");
+        log.WriteLine($"Starting local model ({Path.GetFileName(model)}{(card is null ? "" : $", on {card}")}) ...");
+        server.Device = card;
         server._process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
         rules.ProtectOrSay(server._process, log);
         void Keep(string? line) { if (line is null) return; lock (server._tail) { server._tail.Enqueue(line); if (server._tail.Count > 30) server._tail.Dequeue(); } }
@@ -89,6 +97,48 @@ public sealed class LlamaServer : IAsyncDisposable
         server.BaseAddress = new Uri($"http://127.0.0.1:{port}/");
         return server;
     }
+
+    /// <summary>Bundled shared libraries live next to the server binary.</summary>
+    private static void FindLibraries(ProcessStartInfo psi)
+    {
+        if (OperatingSystem.IsLinux())
+            psi.Environment["LD_LIBRARY_PATH"] = psi.WorkingDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
+    }
+
+    [GeneratedRegex(@"^\s+\w+: (?<name>.+) \((?<memory>\d+) MiB, \d+ MiB free\)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex CardLine();
+
+    /// <summary>
+    /// The graphics card as llama.cpp names it, or null when it finds none. With several, those on a card of their own come before the one
+    /// inside the processor, which llama.cpp does as well.
+    /// </summary>
+    internal static async Task<string?> CardAsync(AgentConfig config, CancellationToken ct)
+    {
+        var exe = config.Resolve(config.Llama.Executable);
+        if (config.Llama.ExternalUrl is { Length: > 0 } || !File.Exists(exe)) return null;
+        var psi = HiddenProgram.Info(exe, "--list-devices");
+        psi.WorkingDirectory = Path.GetDirectoryName(exe)!;
+        FindLibraries(psi);
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Could not start llama-server");
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(60)); // the first look at a card can take a while
+        try
+        {
+            var ignoring = process.StandardError.ReadToEndAsync(limit.Token);
+            var said = await process.StandardOutput.ReadToEndAsync(limit.Token) + "\n" + await ignoring;
+            await process.WaitForExitAsync(limit.Token);
+            return Card(said);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        finally { try { process.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } }
+    }
+
+    internal static string? Card(string said) => said.Split('\n').Select(line => CardLine().Match(line.TrimEnd('\r'))).Where(m => m.Success)
+        .Select(m => m.Groups["name"].Value.Trim()).OrderBy(name => Inside().IsMatch(name)).FirstOrDefault();
+
+    /// <summary>Graphics that are part of the processor: "Intel(R) UHD Graphics 770", "AMD Radeon(TM) Graphics", "AMD Radeon 780M Graphics".</summary>
+    [GeneratedRegex(@"\b(UHD|HD|Iris)\b|Radeon(\(TM\)| )*(\d{3}M )?Graphics", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Inside();
 
     /// <summary>
     /// What to tell when Windows lacks the Visual C++ files that llama.cpp and the QR code reader need; they don't come with

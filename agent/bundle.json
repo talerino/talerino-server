@@ -4,12 +4,12 @@
     "release": "b13605",
     "assets": {
       "win-x64": {
-        "name": "llama-b13605-bin-win-cpu-x64.zip",
-        "sha256": "68a986c363dc7445fa3d2263f301a5ee547582ab67dc9caa8e7bc0c109410695"
+        "name": "llama-b13605-bin-win-vulkan-x64.zip",
+        "sha256": "bd759724743a8cdcada1f6ba3fc907b1930265446ed9bf53bba328decd2670d4"
       },
       "linux-x64": {
-        "name": "llama-b13605-bin-ubuntu-x64.tar.gz",
-        "sha256": "fcba06e5b6f68378e4f13ad465e011115e21d427bf233b47139cd52ef6984657"
+        "name": "llama-b13605-bin-ubuntu-vulkan-x64.tar.gz",
+        "sha256": "49a4cf2762ed0642a05e485f38996e52bfe77e2dda87149279096124a086bb38"
       }
     }
   },

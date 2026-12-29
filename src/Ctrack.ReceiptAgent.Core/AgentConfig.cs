@@ -13,7 +13,7 @@ public sealed class LlamaOptions
     /// <summary>CPU threads for the model; 0 lets llama.cpp decide.</summary>
     public int Threads { get; set; }
     public int ContextSize { get; set; } = 8192;
-    /// <summary>Extra llama-server arguments, e.g. ["-ngl", "99"] with a GPU build.</summary>
+    /// <summary>Extra llama-server arguments. One that names a device or layers for it replaces the choice made in the app.</summary>
     public List<string> ExtraArgs { get; set; } = [];
     /// <summary>Use an already running OpenAI-compatible server instead of starting the bundled one.</summary>
     public string? ExternalUrl { get; set; }

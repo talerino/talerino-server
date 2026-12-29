@@ -93,6 +93,55 @@ public sealed class CtrackClient : IDisposable
         await EnsureAsync(response);
     }
 
+    // ---------- documents ----------
+
+    /// <summary>The next of the owner's own documents, or null: nothing to do, not switched on, or a server from before this existed.</summary>
+    public async Task<DocumentJob?> NextDocumentAsync(CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync("agent/documents/next", ct);
+        if (response.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        await CheckBuildAsync(response, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<DocumentJob>(Json, ct);
+    }
+
+    /// <summary>Null when the server doesn't give it (any more): switched off, thrown away.</summary>
+    public async Task<byte[]?> DocumentFileAsync(Guid version, CancellationToken ct = default)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMinutes(15)); // the client's own minute counts only until the answer begins
+        using var response = await _http.GetAsync($"agent/documents/{version}/file", HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        var length = response.Content.Headers.ContentLength;
+        if (length > MaxDocumentBytes) throw new NotSupportedException("The file is too large to be read (over 100 MB).");
+        using var file = new MemoryStream((int)(length ?? 0));
+        await using var from = await response.Content.ReadAsStreamAsync(limit.Token);
+        await from.CopyToAsync(file, limit.Token);
+        if (length is not null && file.Length != length) throw new HttpRequestException("The file did not arrive completely.");
+        return file.ToArray();
+    }
+
+    private const long MaxDocumentBytes = 100 << 20;
+
+    /// <summary>Throws like <see cref="SubmitResultAsync"/>.</summary>
+    public async Task SubmitDocumentAsync(Guid version, DocumentResult result, CancellationToken ct = default)
+    {
+        var f = result.Fields;
+        using var response = await _http.PostAsJsonAsync($"agent/documents/{version}/result",
+            new { text = result.Text, title = f.Title, type = f.Type, party = f.Party, validFrom = f.ValidFrom, validUntil = f.ValidUntil, tags = f.Tags }, Json, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task SubmitDocumentErrorAsync(Guid version, string message, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsJsonAsync($"agent/documents/{version}/error", new { message }, Json, ct);
+        await EnsureAsync(response);
+    }
+
     private static async Task EnsureAsync(HttpResponseMessage response)
     {
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new AgentUnauthorizedException();
