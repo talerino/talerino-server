@@ -1,9 +1,17 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import type { Factor } from "./signIn";
+import { useQuery } from "@tanstack/react-query";
+import { auth, type Factor } from "./signIn";
 import { ErrorText } from "./ui";
 import { t, tx } from "./t";
 
 /** A password with a button to look at it. Managers and pasting work: nothing here gets in their way. */
+/** How to reach whoever runs the server, and their privacy notice, if they have set them. */
+export function ServerLinks() {
+  const links = useQuery({ queryKey: ["sign-in-ways"], queryFn: auth.ways }).data?.links;
+  const shown = ([[links?.privacy, t("Privacy notice")], [links?.contact, t("Contact details")]] as const).filter(([to]) => !!to);
+  return shown.map(([to, name], i) => <span key={name}>{i > 0 && " · "}<a href={to!} target="_blank" rel="noopener noreferrer">{name}</a></span>);
+}
+
 export function PasswordField({ label, value, onChange, fresh, autoFocus, hint }: {
   label: string; value: string; onChange: (v: string) => void; /** A new one is chosen here. */ fresh?: boolean; autoFocus?: boolean; hint?: ReactNode;
 }) {

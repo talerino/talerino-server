@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.RateLimiting;
 using Ctrack.Core;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 using NpgsqlTypes;
 using static Ctrack.Api.Sql;
@@ -197,50 +199,88 @@ public static class DemoEndpoints
 {
     public const string StartPolicy = "demo-start";
 
+    // Filling a household keeps a processor busy for a moment. Many at once would make all of them, and everybody who is looking around, wait
+    // for longer than one after the other does.
+    private static readonly SemaphoreSlim Turn = new(2);
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(20);
+
     public static void MapDemoEndpoints(this WebApplication app)
     {
         app.MapPost("/auth/demo", async (DemoBody b, HttpContext ctx, NpgsqlDataSource data, Db db, FileVault vault, Sessions sessions, IConfiguration config) =>
         {
             if (Demo.Minutes(config) is null) return Results.NotFound();
             if (await Sessions.WhoAsync(ctx) is not null) return Results.NoContent(); // another click, or a tab that is open already
-            Guid user;
-            await using (var start = data.CreateCommand("select app.demo_start(@n)"))
+            if (!await Turn.WaitAsync(Longest, ctx.RequestAborted)) return Results.Text("The demo is in use by many visitors. Try again later.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            try { return await StartAsync(); }
+            finally { Turn.Release(); }
+
+            async Task<IResult> StartAsync()
             {
-                start.Parameters.AddWithValue("n", b.Language == "sl" ? "Predstavitev" : "Demo visitor");
-                try { user = (Guid)(await start.ExecuteScalarAsync())!; }
-                catch (PostgresException e) when (e.SqlState == "42501") { return Results.Text("The demo is not available on this server because other accounts exist.", statusCode: StatusCodes.Status409Conflict); }
-                catch (PostgresException e) when (e.SqlState == "53400") { return Results.Text("The demo is in use by many visitors. Try again later.", statusCode: StatusCodes.Status503ServiceUnavailable); }
+                Guid user;
+                await using (var start = data.CreateCommand("select app.demo_start(@n)"))
+                {
+                    start.Parameters.AddWithValue("n", b.Language == "sl" ? "Predstavitev" : "Demo visitor");
+                    try { user = (Guid)(await start.ExecuteScalarAsync())!; }
+                    catch (PostgresException e) when (e.SqlState == "42501") { return Results.Text("The demo is not available on this server because other accounts exist.", statusCode: StatusCodes.Status409Conflict); }
+                    catch (PostgresException e) when (e.SqlState == "53400") { return Results.Text("The demo is in use by many visitors. Try again later.", statusCode: StatusCodes.Status503ServiceUnavailable); }
+                }
+                await SampleData.FillAsync(db, vault, user, b.Language, ctx.RequestAborted);
+                await sessions.StartAsync(ctx, user, "Demo");
+                return Results.NoContent();
             }
-            await SampleData.FillAsync(db, vault, user, b.Language, ctx.RequestAborted);
-            await sessions.StartAsync(ctx, user, "Demo");
-            return Results.NoContent();
         }).RequireRateLimiting(StartPolicy);
     }
 }
 
 /// <summary>
 /// On a demo server nothing is taken from a visitor that others could get to see or that costs something: no files, no invitations, no
-/// programs, no addresses to be read from outside, no ways to sign in.
+/// programs, no addresses to be read from outside, no ways to sign in. No bank files either: somebody would take their real one. And a
+/// visitor can only write so much, so that one of them can't fill the disk of all.
 /// </summary>
 public sealed partial class DemoMiddleware(RequestDelegate next, IConfiguration config)
 {
+    /// <summary>Far more than anybody types while looking around.</summary>
+    public const int MostChanges = 1000, MostBytes = 64 << 10;
+    public const string Enough = "The demo only accepts a limited number of changes. Start a new demo later.";
+
+    // Forgotten when the visitor's account is gone; a restart starts counting again, which does no harm.
+    private readonly PartitionedRateLimiter<Guid> _changes = PartitionedRateLimiter.Create<Guid, Guid>(user => RateLimitPartition.GetFixedWindowLimiter(user,
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = MostChanges, Window = TimeSpan.FromMinutes(Demo.Minutes(config) ?? 60) }));
+
     public const string Refusal = "This function is not available in the demo.";
 
-    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|notifications|plugins|sign-in|sources|integrations|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|notifications|plugins|sign-in|sources|integrations|import|imports|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Closed();
 
     /// <summary>What is written about a document, such as its title and tags: text like any other here. Files stay closed.</summary>
     [GeneratedRegex(@"^/api/documents/[0-9a-f-]{36}/?$", RegexOptions.IgnoreCase)]
     private static partial Regex Describing();
 
-    public static bool Refuses(string method, string path) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method) && Closed().IsMatch(path)
+    private static bool Reads(string method) => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    public static bool Refuses(string method, string path) => !Reads(method) && Closed().IsMatch(path)
         && !(HttpMethods.IsPut(method) && Describing().IsMatch(path));
 
     public Task InvokeAsync(HttpContext ctx)
     {
-        if (Demo.Minutes(config) is null || !Refuses(ctx.Request.Method, ctx.Request.Path.Value ?? "")) return next(ctx);
-        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        return ctx.Response.WriteAsync(Refusal);
+        if (Demo.Minutes(config) is null || Reads(ctx.Request.Method)) return next(ctx);
+        if (Refuses(ctx.Request.Method, ctx.Request.Path.Value ?? "")) return AnswerAsync(ctx, StatusCodes.Status403Forbidden, Refusal);
+        if (ctx.Request.ContentLength > MostBytes) return AnswerAsync(ctx, StatusCodes.Status413PayloadTooLarge, Refusal);
+        // One that doesn't say how much it sends is stopped while it is read.
+        if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = MostBytes;
+        // Signing out always works.
+        if (ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.Equals("/api/logout") && ctx.User.Identity?.IsAuthenticated == true)
+        {
+            using var lease = _changes.AttemptAcquire(ctx.User.UserId());
+            if (!lease.IsAcquired) return AnswerAsync(ctx, StatusCodes.Status429TooManyRequests, Enough);
+        }
+        return next(ctx);
+    }
+
+    private static Task AnswerAsync(HttpContext ctx, int status, string text)
+    {
+        ctx.Response.StatusCode = status;
+        return ctx.Response.WriteAsync(text);
     }
 }
 

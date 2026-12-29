@@ -9,6 +9,7 @@ import { Icon, Logo } from "./icons";
 import { barOf, moduleOf, modules, placeOf, sectionOf } from "./places";
 import { useModules } from "./plugins";
 import { refresh, turnOff } from "./notify";
+import { ServerLinks } from "./signInParts";
 import { usePopup } from "./popup";
 import { dropShared, hasShared } from "./shared";
 import { useDefaults } from "./ui";
@@ -66,7 +67,7 @@ export function Shell({ me, children }: { me?: Me; children: ReactNode }) {
           {!pathname.startsWith("/help") && <Link to={`/help/${chapterOf(pathname)}`} className="help" aria-label={t("Help for this page")} title={t("Help for this page")}><Icon name="help" size={22} /></Link>}
           <AccountMenu me={me} bar={bar} />
         </header>
-        {me?.demoEndsAt && <p className="demo" role="note">{t("Demo with sample data. It will be deleted at {0}. Do not enter real data.", time(me.demoEndsAt))}</p>}
+        {me?.demoEndsAt && <p className="demo" role="note">{t("Demo with sample data. It will be deleted at {0}. Do not enter real data.", time(me.demoEndsAt))} <ServerLinks /></p>}
         {children}
         {pathname.startsWith("/settings") && <ServerBuild />}
       </div>

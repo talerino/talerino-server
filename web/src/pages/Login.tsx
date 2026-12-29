@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ApiError } from "../api";
 import { Logo } from "../icons";
 import { auth, refusal, type Factor, type Step } from "../signIn";
-import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryCodes } from "../signInParts";
+import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryCodes, ServerLinks } from "../signInParts";
 import { ErrorText } from "../ui";
 import { app, language, t, tx } from "../t";
 
@@ -60,6 +60,7 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
           </>
         )}
         {view.at === "codes" && <RecoveryCodes codes={view.codes} onDone={() => void done()} />}
+        {view.at === "start" && <p className="muted small links"><ServerLinks /></p>}
         {view.at === "forgotten" && <Forgotten email={email} setEmail={setEmail} back={back(t("Back"))} done={() => { setNote(t("Your new password has been set. Use it to sign in.")); setView({ at: "start" }); }} />}
       </div>
     </main>

@@ -21,7 +21,8 @@ services:
     restart: unless-stopped
     # By default PostgreSQL writes a failed statement and the row it was about into its log: people's payees, notes and amounts.
     # These settings leave the error itself. The admin console's log page hides such lines too (docs/security-privacy.md).
-    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic", "-c", "log_statement=none",
+    # jit=off: compiling a query takes longer than these queries do, and memory for each connection.
+    command: ["postgres", "-c", "jit=off", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic", "-c", "log_statement=none",
               "-c", "log_min_duration_statement=-1", "-c", "log_parameter_max_length=0", "-c", "log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -54,7 +55,7 @@ services:
     image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-api:${CTRACK_VERSION:-latest}
     restart: unless-stopped
     environment:
-      ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD}
+      ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD};Maximum Pool Size=20   # each one costs memory, and the others need some of the database's 100
       Auth__OpenRegistration: ${CTRACK_OPEN_REGISTRATION:-false}
       Auth__AllowedEmails: ${CTRACK_ALLOWED_EMAILS:-}
       Auth__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
@@ -69,6 +70,8 @@ services:
       Auth__PrivateHosts: ${CTRACK_SIGNIN_PRIVATE_HOSTS:-}
       Auth__Domain: ${CTRACK_DOMAIN:-}
       Demo__Minutes: ${CTRACK_DEMO_MINUTES:-}   # docs/demo.md
+      Links__Contact: ${CTRACK_CONTACT:-}
+      Links__Privacy: ${CTRACK_PRIVACY_URL:-}
       DataProtection__KeysPath: /data/keys
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}

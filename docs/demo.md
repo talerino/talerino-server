@@ -1,14 +1,27 @@
 # Demo server
 Summary: A server that shows Talerino to visitors. One click makes an account with sample data for each of them; it is deleted after a set time. How to run one, what visitors can't do, and the sample data.
-Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, sample-second.sql, db/migrations/0051_demo.sql, 0054_demo_household.sql, web/scripts/pictures.mjs, web/src/pages/Login.tsx, web/src/Shell.tsx
+Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, sample-second.sql, web/scripts/demo-load.mjs, db/migrations/0051_demo.sql, 0054_demo_household.sql, web/scripts/pictures.mjs, web/src/pages/Login.tsx, web/src/Shell.tsx
 Related: easy-install.md, security-privacy.md, auth.md
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## Running one
 
 Use a server of its own: never the one with your finances. Install Talerino as in easy-install.md, but don't open the link it prints, because an account that isn't a visitor's switches the demo off. Then put `CTRACK_DEMO_MINUTES=120` into `.env` (5 to 1440) and run `docker compose up -d`. The sign-in page now shows only *Open the demo*.
 
 The API and the database both guard this: `app.demo_start` refuses as soon as anybody else has an account on the server, and `app.demo_clear` only finds accounts that `demo_start` made. Without the setting, `/auth/demo` doesn't exist.
+
+Before it is public:
+
+- Set `CTRACK_CONTACT` and `CTRACK_PRIVACY_URL` in `.env`; both are linked on the sign-in page and above every page of the demo. The notice must cover what the server does see: internet addresses, a cookie that keeps the visitor signed in, and what they type until it is deleted.
+- Leave `BACKUP_AGE_RECIPIENT` empty, so that nothing a visitor types outlives the demo in a backup.
+- The release workflow only updates the maintainer's own server. Update the demo as easy-install.md says, soon after each release.
+- Search engines are told to stay away (`robots` in `web/index.html`, on every server).
+
+## How many visitors
+
+Measured with `web/scripts/demo-load.mjs`, the API and the database together on one processor core: 30 visitors who arrive within 20 seconds and then look around get their household in about half a second and pages in about 50 ms (95 % within 130 ms). Of 100 who arrive within 20 seconds, about half are told to try again later, and pages stay under half a second for the others. The two processes took up to about 660 MB together, so take a server with 2 GB.
+
+Two households are filled at a time; the others wait up to 20 seconds for their turn (`DemoEndpoints`). Run the script again after a change to the sample data or to how rights are checked.
 
 ## Why one account for each visitor
 
@@ -18,7 +31,7 @@ Once a minute the API deletes accounts whose time is over, with `app.delete_my_a
 
 ## What visitors can't do
 
-`DemoMiddleware` refuses what others could get to see or what costs something: uploading files and receipts, inviting people, connecting agents, backups, plugins, calendar addresses, and everything about signing in. A new function of that kind belongs in its list; `DemoTests` holds examples.
+`DemoMiddleware` refuses what others could get to see or what costs something: uploading files and receipts, inviting people, connecting agents, backups, plugins, calendar addresses, notifications, importing files (somebody would take a real bank statement), and everything about signing in. A request can hold 64 KB, and a visitor can make 1000 changes, so that nobody fills the disk. A new function of that kind belongs in its list; `DemoTests` holds examples.
 
 ## Sample data
 

@@ -2,7 +2,7 @@
 import { api } from "./api";
 import { t } from "./t";
 
-export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean; /** A server for looking around: how long a visitor's account lasts. */ demoMinutes: number | null }
+export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean; /** A server for looking around: how long a visitor's account lasts. */ demoMinutes: number | null; /** As set by whoever runs the server. */ links: { contact: string | null; privacy: string | null } }
 export type Step = "done" | "code" | "set-up";
 export interface Factor { secret: string; address: string }
 export interface MyMethod { id: string; kind: string; name: string; provider: string; connected: boolean; label: string | null; /** Off: switched off on this server at present. */ on: boolean; /** Whose server it is, when the console's user typed its address. */ host: string | null }

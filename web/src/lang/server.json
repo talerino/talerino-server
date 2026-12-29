@@ -146,6 +146,7 @@
  "The date is missing",
  "The demo is in use by many visitors. Try again later.",
  "The demo is not available on this server because other accounts exist.",
+ "The demo only accepts a limited number of changes. Start a new demo later.",
  "The email address or password is incorrect.",
  "The email address or recovery code is incorrect.",
  "The end date is before the start date",
