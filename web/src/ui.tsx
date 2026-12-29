@@ -79,7 +79,7 @@ export function useDefaults(): Preferences {
     receiptReader: "server", receiptAgentId: null, keepReceipts: false, defaultCurrency: "EUR", defaultVisibility: null,
     defaultAccountId: null, defaultCommunityId: null, ledgerShowsAll: false, locale: null, language: "en",
     own: { defaultCurrency: null, defaultVisibility: null, ledgerShowsAll: null, locale: null, language: null },
-    system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser", language: "en", languageForced: false }, phoneBar: null,
+    system: { defaultCurrency: "EUR", defaultVisibility: "by_account", ledgerShowsAll: false, locale: "browser", language: "en", languageForced: false }, phoneBar: null, overviewCards: null,
   };
 }
 

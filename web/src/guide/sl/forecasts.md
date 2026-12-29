@@ -9,7 +9,7 @@ Napoved pove, koliko želite porabiti. Analitika pove, koliko ste porabili. Stro
 3. Za vsako kategorijo dodajte vrstico. Gumb **Razdeli** letni znesek enakomerno razporedi.
 4. Pod **Uredi** izberite račune za primerjavo.
 
-Vsaka vrstica nato prikazuje načrt in dejansko stanje do danes. Napoved nikoli ne spremeni vaših računov.
+Vsaka vrstica nato prikazuje načrt in dejansko stanje do danes. **Denarni tok** pod tabelo prikazuje načrtovani in dejanski presežek od začetka. Napoved nikoli ne spremeni vaših računov.
 
 ## Analitika
 

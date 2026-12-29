@@ -218,6 +218,38 @@ public static class LedgerExtras
                 """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("currency", currency, NpgsqlDbType.Text).RowsAsync());
         }));
 
+        // What was on the current, savings and cash accounts at the end of each day, from the first day of the month so many months ago: the
+        // same accounts as "available liquid assets" (/networth). A currency without a rate on any of the days is left out on all of them,
+        // because a line that jumps would look like money that came or went.
+        api.MapGet("/reports/balance", (int? months, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
+        {
+            var currency = (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!;
+            var rows = await Cmd(c, t, """
+                with a as (select id, currency::text as currency, opening_minor from app.accounts where not archived and type in ('checking', 'savings', 'cash')),
+                first as (select (date_trunc('month', current_date) - make_interval(months => @n - 1))::date as day),
+                moves as (
+                  select x.currency, greatest(x.on, first.day) as day, sum(x.minor) as minor from first, (
+                    select a.currency, e.occurred_on as on, case e.kind when 'income' then e.amount_minor else -e.amount_minor end as minor from app.entries e join a on a.id = e.account_id
+                    union all
+                    select a.currency, e.occurred_on, coalesce(e.to_amount_minor, e.amount_minor) from app.entries e join a on a.id = e.to_account_id) x
+                  where x.on <= current_date group by 1, 2),
+                days as (
+                  select o.currency, d::date as day, (o.minor + coalesce(sum(m.minor) over (partition by o.currency order by d), 0))::numeric as minor
+                  from (select currency, sum(opening_minor) as minor from a group by currency) o cross join first cross join lateral generate_series(first.day, current_date, interval '1 day') d
+                  left join moves m on m.currency = o.currency and m.day = d::date)
+                select currency, day, app.convert(minor, currency, @to, day) as minor, minor <> 0 as any, currency <> @to and app.rate_is_old(currency, @to, day) as old from days order by day, currency
+                """).P("n", Math.Clamp(months ?? 6, 1, 24), NpgsqlDbType.Integer).P("to", currency, NpgsqlDbType.Text).RowsAsync();
+            var without = rows.Where(r => r["minor"] is null).Select(r => (string)r["currency"]!).ToHashSet();
+            var kept = rows.Where(r => !without.Contains((string)r["currency"]!)).ToList();
+            return Results.Ok(new
+            {
+                currency,
+                days = kept.GroupBy(r => (DateOnly)r["day"]!).Select(g => new { on = g.Key, minor = (long)Math.Round(g.Sum(r => (decimal)r["minor"]!), MidpointRounding.AwayFromZero) }),
+                leftOut = rows.Where(r => r["any"] is true && without.Contains((string)r["currency"]!)).Select(r => r["currency"]).Distinct(),
+                oldRates = kept.Where(r => r["any"] is true && r["old"] is true).Select(r => r["currency"]).Distinct(),
+            });
+        }));
+
         // The rate between two currencies on a day, to suggest what arrives in a transfer. "on" is the day the rate is from.
         api.MapGet("/rates", (string from, string to, DateOnly on, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
             await Cmd(c, t, """

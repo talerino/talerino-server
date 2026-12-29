@@ -8,6 +8,7 @@ import { amountProblem, minorToInput, money, monthName, parseMoney, shiftMonth, 
 import { useImportExport } from "../ImportExport";
 import { NewButton, PageHead, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, Section, useAction, useHomeName, useRemoval } from "../ui";
+import { ForecastFlow } from "../forecastFlow";
 import { EditForecast, periodOf, type Skipped } from "./Forecasts";
 import { t, tx } from "../t";
 
@@ -82,6 +83,7 @@ export function ForecastPage() {
       {skipped && <p className="card" role="status">{tx("Not planned, but recorded in the preceding period: {0}. These entries have no category, an archived category{1}.", [skipped.incomeMinor !== 0 && t("income of {0}", show(skipped.incomeMinor)), skipped.expenseMinor !== 0 && t("expenses of {0}", show(skipped.expenseMinor)), skipped.currencies.length > 0 && t("all amounts in {0}, for which no exchange rate is available", skipped.currencies.join(", "))].filter(Boolean).join(", "), f.communityId ? t(", or details that are not visible to everyone") : "")}</p>}
 
       {d.rows.length === 0 && d.other.length === 0 ? <Empty>{t("The table is empty. Add a row for each category you want to plan.")}</Empty> : <Table d={d} show={show} share={share} open={open} onOpen={setOpen} />}
+      {d.rows.length > 0 && f.months > 1 && <Section title={t("Cash flow")}><ForecastFlow d={d} /></Section>}
       {begun && <Months d={d} show={show} />}
       </Split>
     </main>

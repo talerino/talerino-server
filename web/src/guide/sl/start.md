@@ -24,5 +24,8 @@ Na telefonu se dotaknite zelenega znaka + na dnu. Na računalniku odprite **Vnos
 - **Razpoložljiva denarna sredstva**: denar, ki bi ga lahko porabili danes.
 - **Stopnja varčevanja**: kolikšen del prihodkov tega meseca je še na voljo.
 - **Prihaja**: naslednja plačila, najprej tista z zamudo.
+- **Denarni tok**: gibanje razpoložljivega denarja ter prihodki in odhodki po mesecih.
+
+Pregled je sestavljen iz kartic. Izberite **Prilagodi**, če jih želite dodati, odstraniti ali prerazporediti. To velja samo za vas.
 
 Na vrhu vsake strani je vprašaj. Odpre poglavje za to stran.

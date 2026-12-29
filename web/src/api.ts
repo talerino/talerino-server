@@ -257,6 +257,8 @@ export interface EventRow extends Home {
 }
 export interface EventPayment { entryId: string; occurredOn: string; minor: number; currency: string; paidBy: string; mine: boolean; contact: string | null; category: string | null; detailsHidden: boolean }
 export interface EventDetail { event: EventRow; marks: { on: string; state: "done" | "skipped" }[]; spending: EventPayment[]; totals: { currency: string; minor: number }[] }
+/** What was on the current, savings and cash accounts at the end of each day. */
+export interface Balance { currency: string; days: { on: string; minor: number }[]; leftOut: string[]; oldRates: string[] }
 export interface CostCentre extends Home {
   id: string; name: string; note: string | null; currency: string; archived: boolean; canEdit: boolean; canDelete: boolean; /** Up to today; the year is this month and the 11 before. */ monthMinor: number; previousMinor: number; yearMinor: number;
 }
@@ -282,7 +284,7 @@ export interface Preferences {
   defaultAccountId: string | null; defaultCommunityId: string | null; ledgerShowsAll: boolean; locale: string | null; /** Whose choice it is doesn't show here: the server's, when it allows only one. */ language: string;
   own: DefaultSettings; system: DefaultSettings & { languageForced: boolean };
   /** Four pages for the bottom of the screen on a phone; null: the usual ones. */
-  phoneBar: string[] | null;
+  phoneBar: string[] | null; /** Null: the usual ones (src/overview.tsx). */ overviewCards: string[] | null;
 }
 
 // ---------- import and export ----------

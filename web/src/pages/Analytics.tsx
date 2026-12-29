@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { filterText, groups, has, range, stepOf, steps, toggle, toText, usual, within, type Filter, type Group, type Look, type Names, type Step } from "../analytics";
 import { api } from "../api";
-import { Columns } from "../charts";
+import { Columns, shortMoney } from "../charts";
 import { date, decimalComma, money, monthName, monthYear, today } from "../format";
 import { PageHead, PanelCard, Split } from "../panel";
 import { Pager, usePages } from "../paging";
@@ -138,14 +138,13 @@ function Figures({ a }: { a: Answer }) {
 function Development({ a, step, onPick }: { a: Answer; step: Step; onPick: (day: string) => void }) {
   const by = new Map(a.series.map((s) => [s.period, s]));
   const m = (minor: number) => money(minor, a.currency);
-  const short = (minor: number) => { const v = minor / 100; return Math.abs(v) >= 10_000 ? `${Math.round(v / 1000)}k` : String(Math.round(v)); };
   const name = (day: string): [string, string] => step === "month" ? [monthName(day.slice(0, 7)), monthYear(day.slice(0, 7))] : step === "year" ? [day.slice(0, 4), day.slice(0, 4)] : [`${Number(day.slice(8))}. ${Number(day.slice(5, 7))}.`, step === "week" ? t("Week from {0}", date(day)) : date(day)];
   const rows = steps(a.from, a.to, step).map((day) => {
     const s = by.get(day) ?? { incomeMinor: 0, expenseMinor: 0 };
     const [label, long] = name(day);
     return { key: day, label, title: `${long}\n${m(s.incomeMinor)}\n${m(s.expenseMinor)}`, values: [s.incomeMinor, s.expenseMinor] };
   });
-  return <Columns rows={rows} names={[t("Income"), t("Expenses")]} short={short} onPick={onPick} pickLabel={(title) => t("{0}. Show only this period", title)} />;
+  return <Columns rows={rows} names={[t("Income"), t("Expenses")]} short={shortMoney} onPick={onPick} pickLabel={(title) => t("{0}. Show only this period", title)} />;
 }
 
 const label = (g: Sum, by: Group) => (g.hidden ? <i className="muted">{t("Details not visible")}</i> : g.name ?? <i className="muted">{by === "category" ? t("Without category") : t("Not specified")}</i>);
