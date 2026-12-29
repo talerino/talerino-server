@@ -94,18 +94,22 @@ public static partial class SampleData
     }
 
     /// <param name="About">The table and the name of what the document belongs to.</param>
-    private sealed record Paper(string Title, string Type, string Party, int? EndsInDays, int? NoticeDays, bool Shared, string? Column, string? About, string[] Lines);
+    private sealed record Paper(string Title, string Type, string Party, int? EndsInDays, int? NoticeDays, bool Shared, string? Column, string? About, string[] Tags, string[] Lines);
 
     private static readonly Paper[] Papers =
     [
         new("{{Home insurance policy|Polica zavarovanja doma}}", "{{Insurance|Zavarovanje}}", "{{Insurance company|Zavarovalnica}}", 48, 30, true, "item_id", "{{Flat|Stanovanje}}",
+            ["{{home|dom}}", "{{contract|pogodba}}"],
             ["{{Insured: flat, 64 m², and its contents|Zavarovano: stanovanje, 64 m², in oprema}}", "{{Sum insured: 158,000 EUR|Zavarovalna vsota: 158.000 EUR}}", "{{Deductible: 100 EUR|Odbitna franšiza: 100 EUR}}",
              "", "{{The policy renews for a year unless it is cancelled 30 days before it ends.|Polica se podaljša za eno leto, če je ne odpoveste 30 dni pred iztekom.}}"]),
         new("{{Washing machine warranty|Garancija za pralni stroj}}", "{{Warranty|Garancija}}", "{{Electronics shop|Trgovina z elektroniko}}", 170, null, true, "item_id", "{{Washing machine|Pralni stroj}}",
+            ["{{home|dom}}", "{{appliances|aparati}}"],
             ["{{Model: Sample 8 kg|Model: Vzorec 8 kg}}", "{{Price: 549.00 EUR|Cena: 549,00 EUR}}", "", "{{Keep this sheet together with the receipt.|Ta list hranite skupaj z računom.}}"]),
         new("{{Offer for tiles|Ponudba za ploščice}}", "{{Offer|Ponudba}}", "{{Tile studio|Salon keramike}}", null, null, true, "project_id", "{{Bathroom renovation|Prenova kopalnice}}",
+            ["{{bathroom|kopalnica}}"],
             ["{{Wall tiles, 24 m² at 32.90 EUR|Stenske ploščice, 24 m² po 32,90 EUR}}", "{{Total: 789.60 EUR|Skupaj: 789,60 EUR}}", "", "{{Delivery in two weeks.|Dobava v dveh tednih.}}"]),
         new("{{Employment contract|Pogodba o zaposlitvi}}", "{{Contract|Pogodba}}", "{{Employer|Delodajalec}}", null, null, false, null, null,
+            ["{{contract|pogodba}}", "{{work|služba}}"],
             ["{{Working time: 40 hours a week|Delovni čas: 40 ur na teden}}", "{{Notice period: 30 days|Odpovedni rok: 30 dni}}"]),
     ];
 
@@ -120,10 +124,10 @@ public static partial class SampleData
             await db.AsUserAsync(visitor, async (c, t) =>
             {
                 var id = (Guid)(await Cmd(c, t, """
-                    insert into app.documents (owner_id, community_id, title, type, party, valid_until, notice_days)
-                    values (app.current_user_id(), case when @shared then (select id from app.communities) end, @title, @type, @party, current_date + @ends, @notice) returning id
+                    insert into app.documents (owner_id, community_id, title, type, party, valid_until, notice_days, tags)
+                    values (app.current_user_id(), case when @shared then (select id from app.communities) end, @title, @type, @party, current_date + @ends, @notice, @tags) returning id
                     """).P("shared", paper.Shared, NpgsqlDbType.Boolean).P("title", T(paper.Title), NpgsqlDbType.Text).P("type", T(paper.Type), NpgsqlDbType.Text).P("party", T(paper.Party), NpgsqlDbType.Text)
-                    .P("ends", paper.EndsInDays, NpgsqlDbType.Integer).P("notice", paper.NoticeDays, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
+                    .P("ends", paper.EndsInDays, NpgsqlDbType.Integer).P("notice", paper.NoticeDays, NpgsqlDbType.Integer).P("tags", paper.Tags.Select(T).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text).ExecuteScalarAsync())!;
                 await Cmd(c, t, """
                     insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by, text_sealed, text_at)
                     values (@id, 1, @name, 'application/pdf', @bytes, @sha, @key, @wrapped, app.current_user_id(), @text, now())
@@ -225,7 +229,12 @@ public sealed partial class DemoMiddleware(RequestDelegate next, IConfiguration 
     [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|plugins|sign-in|sources|integrations|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Closed();
 
-    public static bool Refuses(string method, string path) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method) && Closed().IsMatch(path);
+    /// <summary>What is written about a document, such as its title and tags: text like any other here. Files stay closed.</summary>
+    [GeneratedRegex(@"^/api/documents/[0-9a-f-]{36}/?$", RegexOptions.IgnoreCase)]
+    private static partial Regex Describing();
+
+    public static bool Refuses(string method, string path) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method) && Closed().IsMatch(path)
+        && !(HttpMethods.IsPut(method) && Describing().IsMatch(path));
 
     public Task InvokeAsync(HttpContext ctx)
     {

@@ -122,5 +122,9 @@ public sealed class DemoTests
     [InlineData("POST", "/api/communities", false)]
     [InlineData("POST", "/api/entries", false)]
     [InlineData("POST", "/api/documentsx", false)]
+    [InlineData("PUT", "/api/documents/11111111-1111-1111-1111-111111111111", false)] // title, tags
+    [InlineData("DELETE", "/api/documents/11111111-1111-1111-1111-111111111111", true)]
+    [InlineData("PUT", "/api/documents/11111111-1111-1111-1111-111111111111/community", true)]
+    [InlineData("PUT", "/api/document-versions/11111111-1111-1111-1111-111111111111/text", true)]
     public void What_a_visitor_cannot_do(string method, string path, bool refused) => Assert.Equal(refused, DemoMiddleware.Refuses(method, path));
 }

@@ -575,6 +575,11 @@ code.wrap { overflow-wrap: anywhere; min-width: 0; }
 
 /* Analytics (docs/analytics.md) */
 .queryline { min-height: 44px; }
+.tags { display: grid; gap: 8px; }
+button.chip { min-height: 0; border: 0; cursor: pointer; }
+.tags .chip { display: inline-flex; align-items: center; gap: 4px; }
+.row.tight { gap: 6px; margin-top: 4px; }
+td .row.tight .chip { margin-left: 0; }
 .chip.pickable { min-height: 32px; font-weight: 500; cursor: pointer; }
 .analytics { gap: 20px; transition: opacity 0.15s; }
 .analytics[aria-busy="true"] { opacity: 0.6; }
