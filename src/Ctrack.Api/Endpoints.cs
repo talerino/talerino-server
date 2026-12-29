@@ -46,6 +46,7 @@ public static class Endpoints
         app.MapPlannedEndpoints();
         app.MapCalendarEndpoints();
         app.MapEventEndpoints();
+        app.MapNotificationEndpoints();
         app.MapPluginEndpoints();
         app.MapSourceEndpoints();
         app.MapPluginPages();

@@ -19,6 +19,10 @@ export function when(e: EventRow, on: string): string {
   return e.startsAt ? `${date(on)}, ${e.startsAt}${e.endsAt ? ` – ${e.endsAt}` : ""}` : date(on);
 }
 export const repeatsOf = (e: EventRow) => (e.intervalUnit ? repeat(e.intervalCount, e.intervalUnit) : t("Once"));
+const minutes: [number, string][] = [[0, t("When it starts")], [15, t("15 minutes before")], [60, t("1 hour before")], [120, t("2 hours before")]];
+const days: [number, string][] = [[1440, t("1 day before")], [2880, t("2 days before")], [10_080, t("1 week before")], [20_160, t("2 weeks before")]];
+/** What can be chosen: a whole day has no hours before it. */
+export const reminders = (timed: boolean) => (timed ? [...minutes, ...days] : days);
 /** How long until then, for the near future. */
 export function soon(on: string): string | null {
   const days = Math.round((Date.parse(on) - Date.parse(today())) / 86_400_000);

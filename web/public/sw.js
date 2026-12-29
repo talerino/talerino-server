@@ -1,4 +1,4 @@
-// The service worker does one thing: it takes the files that another app shares with Talerino ("Share > Talerino")
+// The service worker does two things. It shows notifications (at the end), and it takes the files that another app shares with Talerino ("Share > Talerino")
 // and keeps them on the device until the app picks them up (src/shared.ts, same names there).
 // It never stores pages or answers from the server: financial data must not stay behind in a browser cache.
 const SHELF = "ctrack-shared";
@@ -30,5 +30,23 @@ self.addEventListener("fetch", (e) => {
       return failed();
     }
     return Response.redirect("/receipts?shared=1", 303);
+  })());
+});
+
+// A notification (docs/notifications.md): shown as it comes. The server has already left out what shouldn't be on a locked screen.
+self.addEventListener("push", (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* shown without words: a browser insists that something is shown */ }
+  e.waitUntil(self.registration.showNotification(m.title || "Talerino", { body: m.body || "", tag: m.tag || "talerino", icon: "/icon-192.png", data: m.url }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  // Only ever a page of this app.
+  const url = new URL(typeof e.notification.data === "string" ? e.notification.data : "/", self.location.origin);
+  const to = url.origin === self.location.origin ? url.href : self.location.origin;
+  e.waitUntil((async () => {
+    const open = (await self.clients.matchAll({ type: "window" }))[0];
+    if (open) try { return await (await open.focus()).navigate(to); } catch { /* it can't be led there: a new window */ }
+    return self.clients.openWindow(to);
   })());
 });

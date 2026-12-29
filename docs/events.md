@@ -1,7 +1,7 @@
 # Events
 Summary: Appointments, birthdays, waste collection, services: when they are, what they are about and what they cost. Shown on their own page, in the calendar, on the overview and with the project or asset they belong to.
 Code: db/migrations/0057_events.sql, src/Ctrack.Api/EventEndpoints.cs, web/src/events.tsx, web/src/pages/Events.tsx
-Related: calendar.md, planned.md, sharing.md, security-privacy.md
+Related: calendar.md, notifications.md, planned.md, sharing.md, security-privacy.md
 Last updated: 2026-12-29
 
 ## When
@@ -10,6 +10,8 @@ Last updated: 2026-12-29
 - Dates and times are those on the clock at home. There is no time zone.
 - `event_marks`: one date is *done* (then the next one is what matters, and the event has a history) or *skipped* this once (then it is in no calendar). Everything else about the date comes from the event. To move one date, skip it and add an event of its own.
 - `nextOn` is the first date that isn't over, done or skipped. Without one, the event is under *Past*.
+
+- `remind_minutes`: how long before the start people are told (notifications.md); for a whole day, full days before its morning. It belongs to the event; whether one gets messages at all is each person's own choice.
 
 ## Whose
 

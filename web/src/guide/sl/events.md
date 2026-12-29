@@ -6,6 +6,8 @@ Termini, rojstni dnevi, odvoz odpadkov in servisi na enem mestu, skupaj s polož
 
 Odprite **Dogodki** in izberite **Nov dogodek** ali izberite dan v koledarju. Vnesite naslov in datum. Ura, konec in ponavljanje niso obvezni.
 
+Pod **Opomnik** lahko izberete, koliko pred dogodkom prejmete sporočilo. Za opomnike so potrebna obvestila; vklopite jih pod **Nastavitve**, **Obvestila**.
+
 Pod **Več podrobnosti** lahko vnesete, za koga je dogodek, kraj in opombo ter ga povežete s projektom ali premoženjem.
 
 Nov dogodek vidite samo vi, razen če pod **Pripada** izberete svojo skupnost. Potem ga vidijo in urejajo tudi njeni člani.
@@ -24,4 +26,4 @@ Dogodku lahko pripišete tudi druga plačila: izberite ga v obrazcu vnosa ali od
 
 Koledar prikazuje dogodke skupaj s položnicami, obroki, dokumenti, ki potečejo, garancijami, roki uporabe in projekti. Pod **Vsebina** izberete, kaj je prikazano.
 
-Če želite te datume videti na telefonu, izberite **Dodaj v koledar telefona**. Spremembe se tam prikažejo v nekaj urah. Na opomnike iz takega koledarja se ne zanašajte. Kdor ima naslov, lahko bere datume, zato ga ne posredujte naprej.
+Če želite te datume videti na telefonu, izberite **Dodaj v koledar telefona**. Spremembe se tam prikažejo v nekaj urah. Za opomnike uporabite obvestila v aplikaciji Talerino. Kdor ima naslov, lahko bere datume, zato ga ne posredujte naprej.

@@ -43,6 +43,9 @@ builder.Services
     });
 OpenIdSignIn.Add(builder.Services);
 builder.Services.AddHostedService<DemoClearing>();
+builder.Services.AddSingleton(_ => new PushWay());
+builder.Services.AddSingleton<Notifications>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Notifications>());
 builder.Services.AddSingleton<Sessions>();
 builder.Services.AddSingleton<Passwords>();
 builder.Services.AddSingleton<SignInTries>();

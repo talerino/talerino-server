@@ -118,7 +118,7 @@ public static class CalendarEndpoints
             var (kind, on) = ((string)e["kind"]!, (DateOnly)e["on"]!);
             var word = kind == "event" ? "" : slovenian ? Words[kind].Sl : Words[kind].En;
             var amount = amounts && e["minor"] is long minor
-                ? $", {(minor / 100m).ToString("N2", slovenian ? Slovenian : CultureInfo.InvariantCulture)} {e["currency"]}" : "";
+                ? $", {(minor / 100m).ToString("N2", Numbers(slovenian))} {e["currency"]}" : "";
             Line("BEGIN:VEVENT");
             Line($"UID:{kind}-{e["id"]}-{on:yyyyMMdd}@ctrack");
             Line($"DTSTAMP:{now:yyyyMMdd'T'HHmmss'Z'}");
@@ -146,6 +146,9 @@ public static class CalendarEndpoints
     private static TimeOnly? Time(Dictionary<string, object?> e, string name) => e.GetValueOrDefault(name) switch { TimeOnly t => t, TimeSpan t => TimeOnly.FromTimeSpan(t), _ => null };
 
     private static readonly NumberFormatInfo Slovenian = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
+
+    /// <summary>1.234,50 or 1,234.50, without the system's own list of languages, which the container hasn't got.</summary>
+    internal static NumberFormatInfo Numbers(bool slovenian) => slovenian ? Slovenian : NumberFormatInfo.InvariantInfo;
 
     /// <summary>A name can't end its line and begin another property.</summary>
     private static string Escape(string text)

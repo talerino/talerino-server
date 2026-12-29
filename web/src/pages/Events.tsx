@@ -5,10 +5,11 @@ import { api, type EventDetail, type EventPayment, type EventRow, type Item, typ
 import { Choose } from "../Choose";
 import { CurrencySelect } from "../CurrencySelect";
 import { Attached } from "../documents";
-import { eventKeys, repeatsOf, soon, useEvents, when } from "../events";
+import { eventKeys, reminders, repeatsOf, soon, useEvents, when } from "../events";
 import { amountProblem, date, minorToInput, money, parseMoney, today } from "../format";
 import { createIn, saveIn, startHome } from "../home";
 import { Icon } from "../icons";
+import type { Notify } from "../notify";
 import { Pager, usePages } from "../paging";
 import { NewButton, PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
@@ -104,6 +105,7 @@ function Details({ event: e, onClose, onEdit, onAdd }: { event: EventRow; onClos
       <dl className="facts-list">
         {row(on ? t("Next date") : t("Date"), <>{when(e, on ?? e.lastOn ?? e.startsOn)}{on && soon(on) && <span className="muted"> · {soon(on)}</span>}</>)}
         {row(t("Repeats"), e.intervalUnit && `${repeatsOf(e)}${e.repeatUntil ? `, ${t("until {0}", date(e.repeatUntil))}` : ""}`)}
+        {row(t("Reminder"), reminders(!!e.startsAt).find(([m]) => m === e.remindMinutes)?.[1])}
         {row(t("For whom"), e.who)}
         {row(t("Place"), e.place)}
         {row(t("Project"), e.projectName && <Link to={`/projects/${e.projectId}`}>{e.projectName}</Link>)}
@@ -148,6 +150,7 @@ function Payment({ paid: s, canRemove, busy, onRemove }: { paid: EventPayment; c
 function EventForm({ event: e, on, project, item, onClose, onSaved }: { event?: EventRow; on?: string | null; project?: string | null; item?: string | null; onClose: () => void; onSaved: (id: string) => void }) {
   const defaults = useDefaults();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/api/projects") });
+  const notify = useQuery({ queryKey: ["notifications"], queryFn: () => api.get<Notify>("/api/notifications") });
   const items = useQuery({ queryKey: ["items"], queryFn: () => api.get<Item[]>("/api/items") });
   const [title, setTitle] = useState(e?.title ?? "");
   const [startsOn, setStartsOn] = useState(e?.startsOn ?? (on && /^\d{4}-\d\d-\d\d$/.test(on) ? on : today()));
@@ -157,6 +160,10 @@ function EventForm({ event: e, on, project, item, onClose, onSaved }: { event?: 
   const [unit, setUnit] = useState(e?.intervalUnit ?? "");
   const [count, setCount] = useState(String(e?.intervalCount ?? 1));
   const [until, setUntil] = useState(e?.repeatUntil ?? "");
+  // An hour before, for a new one with a time; null once somebody has chosen "None".
+  const [remind, setRemind] = useState<number | null | undefined>(e ? e.remindMinutes : undefined);
+  const choices = reminders(!!startsAt);
+  const reminder = remind === undefined ? (startsAt ? 60 : null) : remind !== null && choices.some(([m]) => m === remind) ? remind : null;
   const [who, setWho] = useState(e?.who ?? "");
   const [place, setPlace] = useState(e?.place ?? "");
   const [note, setNote] = useState(e?.note ?? "");
@@ -178,7 +185,7 @@ function EventForm({ event: e, on, project, item, onClose, onSaved }: { event?: 
         if (cost.trim() && (!minor || minor <= 0)) return setWrong(amountProblem(cost, t("Enter an amount greater than zero, e.g. 12,50")));
         setWrong("");
         save.mutate({
-          title, startsOn, startsAt: startsAt || null, endsOn: endsOn || null, endsAt: (startsAt && endsAt) || null, intervalUnit: unit || null, intervalCount: Number(count) || 1, repeatUntil: (unit && until) || null,
+          title, startsOn, startsAt: startsAt || null, endsOn: endsOn || null, endsAt: (startsAt && endsAt) || null, intervalUnit: unit || null, intervalCount: Number(count) || 1, repeatUntil: (unit && until) || null, remindMinutes: reminder,
           who: who || null, place: place || null, note: note || null, projectId: projectId || null, itemId: itemId || null, expectedMinor: minor, currency: minor ? currency : null,
         }, { onSuccess: onSaved });
       }}>
@@ -188,6 +195,11 @@ function EventForm({ event: e, on, project, item, onClose, onSaved }: { event?: 
         <Field label={t("Time (optional)")}><input type="time" value={startsAt} onChange={(x) => setStartsAt(x.target.value)} /></Field>
         <Field label={t("Until (optional)")}><input type="date" value={endsOn} min={startsOn} onChange={(x) => setEndsOn(x.target.value)} /></Field>
         <Field label={t("End time (optional)")}><input type="time" value={endsAt} disabled={!startsAt} onChange={(x) => setEndsAt(x.target.value)} /></Field>
+        <Field label={t("Reminder")}>
+          <Choose value={reminder ?? ""} onChange={(x) => setRemind(x.target.value === "" ? null : Number(x.target.value))}>
+            <option value="">{startsAt ? t("None") : t("Only on the day")}</option>{choices.map(([m, name]) => <option key={m} value={m}>{name}</option>)}
+          </Choose>
+        </Field>
         <Field label={t("Repeats")}>
           <select value={unit} onChange={(x) => setUnit(x.target.value as typeof unit)}>
             <option value="">{t("Once")}</option><option value="day">{t("Daily")}</option><option value="week">{t("Weekly")}</option><option value="month">{t("Monthly")}</option><option value="year">{t("Yearly")}</option>
@@ -197,6 +209,7 @@ function EventForm({ event: e, on, project, item, onClose, onSaved }: { event?: 
         {unit && <Field label={t("Repeat until (optional)")}><input type="date" value={until} min={startsOn} onChange={(x) => setUntil(x.target.value)} /></Field>}
         <ShareSelect value={community} onChange={setCommunity} record={e} />
       </div>
+      {reminder !== null && notify.data?.devices.length === 0 && <p className="muted small">{tx("Reminders are only sent once you {0}.", <Link to="/settings/notifications">{t("turn on notifications")}</Link>)}</p>}
       <details open={!!(e && (e.who || e.place || e.note || e.projectId || e.itemId || e.expectedMinor)) || !!project || !!item}>
         <summary className="muted">{t("More details")}</summary>
         <div className="fields">
