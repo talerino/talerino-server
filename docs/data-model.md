@@ -17,7 +17,7 @@ Last updated: 2026-12-29
 - `currencies`: ISO 4217 codes in use plus cryptocurrencies (`type`), the anchor for exchange rates (`exchange_rates`, exchange-rates.md). Amounts are always stored in hundredths; cryptocurrencies are inactive because they need 8 decimals. Accounts and default settings refer to it.
 - Projects (`projects`, `project_sections`, `project_lines`, `project_offers`, `project_entries`, views `project_line_figures`, `project_figures`): projects.md.
 - Imports (`imports`, `import_rows`, `bank_refs`, `import_memory`): import-export.md.
-- Documents (`documents`, `document_versions`, `document_links`, `file_settings`): documents.md.
+- Documents (`documents`, `document_versions`, `document_links`, `document_readings`, `file_settings`): documents.md.
 - Loans (`loan_terms`, `loan_rates`, `loan_payments`): loans.md.
 - Saved views of Analytics (`analytics_views`): analytics.md.
 - Cost centres (`cost_centres`, `cost_centre_entries`): cost-centres.md. They hold no money.

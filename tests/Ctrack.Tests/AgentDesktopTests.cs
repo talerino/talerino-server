@@ -230,12 +230,13 @@ public sealed class AgentDesktopTests : IDisposable
             [
                 (WindowsDir, $"{Account}:(OI)(CI)RX"),
                 (WindowsDir + @"\logs", $"{Account}:(OI)(CI)M"),
+                (WindowsDir + @"\large-model", $"{Account}:(OI)(CI)M"), // downloaded there; checked before it is used
                 (WindowsDir + @"\status.json", $"{Account}:M"),
                 (WindowsDir + @"\agent.lock", $"{Account}:M"),
             ],
             grants.Select(c => (c.Arguments[0], ValueAfter(c, "/grant"))));
         // What is granted must exist first, and a file that is there already is left as it is (no contents).
-        Assert.Equal([null, WindowsDir + @"\logs\.keep", WindowsDir + @"\status.json", WindowsDir + @"\agent.lock"],
+        Assert.Equal([null, WindowsDir + @"\logs\.keep", WindowsDir + @"\large-model\.keep", WindowsDir + @"\status.json", WindowsDir + @"\agent.lock"],
             grants.Select(c => c.WriteFile));
         Assert.All(grants, c => Assert.Null(c.FileContents));
         // agent.json names the llama-server program: the service only reads it.
@@ -1352,6 +1353,11 @@ public sealed class AgentDesktopTests : IDisposable
         public Action? OnNext { get; init; }
         /// <summary>The errors reported for scans.</summary>
         public ConcurrentQueue<string> Errors { get; } = new();
+        /// <summary>Documents left to hand out, and the file of each; null: no longer to be read.</summary>
+        public ConcurrentQueue<DocumentJob> Documents { get; } = new();
+        public byte[]? DocumentFile { get; set; }
+        /// <summary>From before documents could be read.</summary>
+        public bool OldServer { get; init; }
         /// <summary>The status posted with each heartbeat.</summary>
         public ConcurrentQueue<string> Heartbeats { get; } = new();
 
@@ -1375,6 +1381,9 @@ public sealed class AgentDesktopTests : IDisposable
                 using var image = new Mat(60, 40, MatType.CV_8UC3, Scalar.White);
                 return Answer(HttpStatusCode.OK, new AgentJob(Guid.NewGuid(), "image/jpeg", Convert.ToBase64String(image.ToBytes(".jpg"))));
             }
+            if (path == "/agent/documents/next")
+                return Documents.TryDequeue(out var document) ? Answer(HttpStatusCode.OK, document) : Answer(OldServer ? HttpStatusCode.NotFound : HttpStatusCode.NoContent);
+            if (path.EndsWith("/file")) return DocumentFile is { } file ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(file) } : Answer(HttpStatusCode.NotFound);
             if (path.EndsWith("/error")) Errors.Enqueue(await request.Content!.ReadAsStringAsync(ct));
             else
             {
@@ -1405,10 +1414,10 @@ public sealed class AgentDesktopTests : IDisposable
         public ConcurrentQueue<int?> Applied { get; } = new();
         public IReceiptModel Model => this;
         public string ModelName => "fake-model";
-        public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct)
+        public Task ApplyAsync(ModelSettings settings, CancellationToken ct)
         {
             OnApply?.Invoke();
-            Applied.Enqueue(threads);
+            Applied.Enqueue(settings.Threads);
             return Task.CompletedTask;
         }
         /// <summary>Set to false: the model's process has ended.</summary>

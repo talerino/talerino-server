@@ -627,7 +627,7 @@ public class CommunityAgentTests
         public bool IsRunning => true;
         public int Applied { get; private set; }
         public (int? Threads, int? Context) Last { get; private set; }
-        public Task ApplyAsync(int? threads, int? contextSize, CancellationToken ct) { Applied++; Last = (threads, contextSize); return Task.CompletedTask; }
+        public Task ApplyAsync(ModelSettings settings, CancellationToken ct) { Applied++; Last = (settings.Threads, settings.ContextSize); return Task.CompletedTask; }
         public Task EnsureRunningAsync(CancellationToken ct) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

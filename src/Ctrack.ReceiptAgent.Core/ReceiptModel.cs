@@ -21,7 +21,7 @@ public interface IReceiptModel
 /// </summary>
 /// <param name="prompt">Another question than <see cref="Prompt"/>, to measure the difference.</param>
 /// <param name="contextSize">The model's context, in tokens; a text that doesn't fit is left out.</param>
-public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = null, int contextSize = 8192) : IReceiptModel
+public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = null, int contextSize = 8192) : IReceiptModel, IDocumentModel
 {
     /// <summary>
     /// An HTTP client for the model at this address. Half an hour: a long receipt takes many minutes on a slow computer.
@@ -134,12 +134,14 @@ public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = 
         catch (JsonException) { return null; }
     }
 
-    private async Task<string> AskAsync(byte[] jpeg, string question, string name, JsonObject schema, int maxTokens, CancellationToken ct)
+    /// <param name="schema">What the answer looks like; null for plain text.</param>
+    private async Task<string> AskAsync(byte[] jpeg, string question, string name, JsonObject? schema, int maxTokens, CancellationToken ct,
+        string role = "You extract data from shop receipts and answer with JSON only.")
     {
-        var response = await http.PostAsJsonAsync("v1/chat/completions", Request(constrained: true), ct);
+        var response = await http.PostAsJsonAsync("v1/chat/completions", Request(constrained: schema is not null), ct);
         try
         {
-            if (response.StatusCode == HttpStatusCode.BadRequest)
+            if (response.StatusCode == HttpStatusCode.BadRequest && schema is not null)
             {
                 // Older servers may not support json_schema; ask again without the constraint.
                 response.Dispose();
@@ -159,7 +161,7 @@ public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = 
                 ["max_tokens"] = maxTokens,
                 ["messages"] = new JsonArray
                 {
-                    new JsonObject { ["role"] = "system", ["content"] = "You extract data from shop receipts and answer with JSON only." },
+                    new JsonObject { ["role"] = "system", ["content"] = role },
                     new JsonObject
                     {
                         ["role"] = "user",
@@ -180,7 +182,7 @@ public sealed partial class LlamaReceiptModel(HttpClient http, string? prompt = 
                 request["response_format"] = new JsonObject
                 {
                     ["type"] = "json_schema",
-                    ["json_schema"] = new JsonObject { ["name"] = name, ["schema"] = schema.DeepClone() },
+                    ["json_schema"] = new JsonObject { ["name"] = name, ["schema"] = schema!.DeepClone() },
                 };
             }
             return request;

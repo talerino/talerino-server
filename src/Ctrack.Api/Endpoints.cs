@@ -61,6 +61,7 @@ public static class Endpoints
         app.MapShoppingEndpoints();
         app.MapProjectEndpoints();
         app.MapDocumentEndpoints();
+        app.MapDocumentReadingEndpoints();
         app.MapForecastEndpoints();
         app.MapCostCentreEndpoints();
         app.MapAnalyticsEndpoints();

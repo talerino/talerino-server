@@ -2,7 +2,7 @@ import { Choose } from "../Choose";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, type Account, type Doc, type DocVersion, type Item, type Planned, type Project, type RecordLink } from "../api";
+import { api, type Account, type Doc, type DocReading, type DocVersion, type Item, type Planned, type Project, type RecordLink, type Suggestions } from "../api";
 import { AddFiles, closedText, indexText, fileUrl, size, standing, UploadErrors, useDocStatus, useDocuments, useUpload } from "../documents";
 import { addDays, date, dateTime } from "../format";
 import { saveIn, startHome } from "../home";
@@ -11,7 +11,7 @@ import { Pager, usePages } from "../paging";
 import { PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { canPreview, isPage, OpenFile, Preview } from "../Preview";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
-import { t, tx } from "../t";
+import { t, told, tx } from "../t";
 import { maxTags, TagInput, withTags } from "../TagInput";
 
 type View = "all" | "expiring" | "receipts" | "bin";
@@ -37,6 +37,7 @@ export function Documents({ view }: { view: View }) {
   const whose = params.get("whose") ?? "";
   const about = params.get("about") ?? "";
   const tag = params.get("tag") ?? "";
+  const suggested = params.get("suggested") === "1";
   const open = params.get("open");
   const set = (key: string, value: string | null) => setParams((p) => { if (value) p.set(key, value); else p.delete(key); return p; }, { replace: true });
   // New documents go where the filter looks, or to the user's default.
@@ -61,14 +62,15 @@ export function Documents({ view }: { view: View }) {
   const alsoReceipts = view === "all" && words.length > 0 ? every.filter((d) => d.source === "receipt" && matches(d)).length : 0;
   const shown = all
     .filter((d) => (view !== "expiring" || d.validUntil !== null)
-      && (!type || d.type === type) && (!tag || d.tags.includes(tag)) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
+      && (!suggested || d.suggested || d.id === open) && (!type || d.type === type) && (!tag || d.tags.includes(tag)) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
       && (!about || (about === "none" ? d.links.length === 0 : d.links.some((l) => subject(l.kind) === about)))
       && matches(d))
     .sort((a, b) => (view === "expiring" ? (a.actBy ?? "").localeCompare(b.actBy ?? "") : 0));
-  const filtered = !!(text || type || tag || whose || about);
+  const filtered = !!(text || type || tag || whose || about || suggested);
+  const withSuggestions = view === "bin" ? 0 : all.filter((d) => d.suggested).length;
   const selected = every.find((d) => d.id === open);
   const close = () => set("open", null);
-  const { shown: page, pages } = usePages(shown, [view, text, type, tag, whose, about].join("|"));
+  const { shown: page, pages } = usePages(shown, [view, text, type, tag, whose, about, suggested].join("|"));
   const canAdd = view === "all" && status.data?.closed === null;
 
   return (
@@ -94,6 +96,10 @@ export function Documents({ view }: { view: View }) {
         )}
         <Field label={t("About")}><Choose value={about} onChange={(e) => set("about", e.target.value)}><option value="">{t("Anything")}</option>{Object.entries(kinds).filter(([k]) => subject(k as RecordLink) === k).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="none">{t("Not assigned")}</option></Choose></Field>
       </div>
+      {(withSuggestions > 0 || suggested) && (
+        <p>{t("Documents with suggestions from your agent: {0}.", withSuggestions)}{" "}
+          <button type="button" className="linklike" onClick={() => set("suggested", suggested ? null : "1")}>{suggested ? t("Show all documents") : t("Show them")}</button></p>
+      )}
         <div className={`section${over ? " drop" : ""}`}
           onDragOver={(e) => { if (canAdd && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
@@ -107,7 +113,7 @@ export function Documents({ view }: { view: View }) {
                     const now = standing(d);
                     return (
                       <tr key={d.id} className={open === d.id ? "selected" : undefined}>
-                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{inside.get(d.id) && <div className="muted small">{inside.get(d.id)}</div>}{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="row tight">{d.tags.map((x) => <button key={x} type="button" className="chip" aria-label={t("Show documents with the tag {0}", x)} onClick={() => set("tag", x)}>{x}</button>)}</div>}</td>
+                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{d.suggested && <span className="chip green">{t("Suggestions")}</span>}{inside.get(d.id) && <div className="muted small">{inside.get(d.id)}</div>}{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="row tight">{d.tags.map((x) => <button key={x} type="button" className="chip" aria-label={t("Show documents with the tag {0}", x)} onClick={() => set("tag", x)}>{x}</button>)}</div>}</td>
                         <td className="hide-sm muted">{d.type ?? "—"}</td>
                         <td className="hide-sm muted">{home(d)}</td>
                         <td className="hide-sm muted">{d.links.map((l) => l.name).join(", ") || "—"}</td>
@@ -205,6 +211,14 @@ function DocumentPanel({ doc, types, knownTags, onClose }: { doc: Doc; types: st
     const made = await api.upload<{ versionId: string }>(`/api/documents/${doc.id}/versions`, f);
     if (/\.pdf$/i.test(f.name)) await indexText(made.versionId, await f.arrayBuffer());
   }, keys);
+  const use = (s: Partial<Suggestions>) => {
+    if (s.title) setTitle(s.title);
+    if (s.type) setType(s.type);
+    if (s.party) setParty(s.party);
+    if (s.validFrom) setFrom(s.validFrom);
+    if (s.validUntil) setUntil(s.validUntil);
+    if (s.tags?.length) setTags((now) => withTags(now, s.tags!.join(","), knownTags));
+  };
   const file = { versionId: doc.versionId, contentType: doc.contentType, title: doc.title };
   const unlink = useAction((link: string) => api.del(`/api/documents/${doc.id}/links/${link}`), keys);
   const readOnly = !doc.canEdit;
@@ -253,6 +267,7 @@ function DocumentPanel({ doc, types, knownTags, onClose }: { doc: Doc; types: st
         {doc.canEdit && !isPage(doc.contentType) && status.data?.closed === null && <AddFiles label={version.isPending ? t("Storing…") : t("New version")} multiple={false} className="small" disabled={version.isPending} onFiles={([f]) => f && version.mutate(f)} />}
       </div>
       <ErrorText error={version.error} />
+      {doc.mine && doc.source !== "receipt" && <FromAgent doc={doc} now={{ title, type, party, from, until, tags }} onUse={use} />}
       <fieldset className="plain" disabled={readOnly}>
         <div className="fields">
           <Field label={t("Title")} wide><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required /></Field>
@@ -268,6 +283,50 @@ function DocumentPanel({ doc, types, knownTags, onClose }: { doc: Doc; types: st
       </fieldset>
       <datalist id="document-types">{[...new Set([...types, ...suggestedTypes])].map((t) => <option key={t} value={t} />)}</datalist>
     </PanelForm>
+  );
+}
+
+/** What the person's agent has read in the document: proposals to take over into the form one by one or together. Saving settles them. */
+function FromAgent({ doc, now, onUse }: { doc: Doc; now: { title: string; type: string; party: string; from: string; until: string; tags: string[] }; onUse: (s: Partial<Suggestions>) => void }) {
+  const reading = useQuery({
+    queryKey: ["documents", "reading", doc.versionId], queryFn: () => api.get<DocReading>(`/api/documents/${doc.id}/reading`),
+    refetchInterval: (q) => (q.state.data?.status === "waiting" || q.state.data?.status === "reading" ? 10_000 : false),
+  });
+  const again = useAction(() => api.post(`/api/documents/${doc.id}/reading`), keys);
+  const dismiss = useAction(() => api.post(`/api/documents/${doc.id}/reading/dismiss`), keys);
+  const r = reading.data;
+  if (!r) return null;
+  const s = r.suggestions;
+  const read = (label: string) => r.canRead && <button type="button" className="small" disabled={again.isPending} onClick={() => again.mutate(undefined)}>{label}</button>;
+  if (!s) return (
+    <>
+      {r.status === "waiting" || r.status === "reading" ? <p className="muted small" role="status">{r.status === "waiting" ? t("Waiting to be read by your agent.") : t("Your agent is reading this document.")}</p>
+        : r.status === "failed" ? <div className="row"><span className="muted small">{tx("Your agent could not read this document: {0}", told(r.error ?? ""))}</span>{read(t("Read again"))}</div>
+        : r.status === null && r.canRead ? <div className="row">{read(t("Have it read by the agent"))}</div> : null}
+      <ErrorText error={again.error} />
+    </>
+  );
+  const rows: [string, string, Partial<Suggestions>, boolean][] = [];
+  if (s.title) rows.push([t("Title"), s.title, { title: s.title }, now.title === s.title]);
+  if (s.type) rows.push([t("Type"), s.type, { type: s.type }, now.type === s.type]);
+  if (s.party) rows.push([t("Other party"), s.party, { party: s.party }, now.party === s.party]);
+  if (s.validFrom) rows.push([t("Valid from"), date(s.validFrom), { validFrom: s.validFrom }, now.from === s.validFrom]);
+  if (s.validUntil) rows.push([t("Valid until"), date(s.validUntil), { validUntil: s.validUntil }, now.until === s.validUntil]);
+  if (s.tags.length) rows.push([t("Tags"), s.tags.join(", "), { tags: s.tags }, withTags(now.tags, s.tags.join(","), []).length === now.tags.length]);
+  return (
+    <section className="proposals" aria-label={t("Suggestions from your agent")}>
+      <h3>{t("Suggestions from your agent")}</h3>
+      {rows.map(([label, value, what, used]) => (
+        <div key={label} className="row between"><span><span className="muted small">{label}</span><br />{value}</span>
+          {used ? <span className="muted small">{t("Accepted")}</span> : <button type="button" className="small" aria-label={t("Accept {0}: {1}", label, value)} onClick={() => onUse(what)}>{t("Accept")}</button>}</div>
+      ))}
+      <div className="row">
+        <button type="button" className="small" disabled={rows.every((x) => x[3])} onClick={() => onUse(s)}>{t("Accept all")}</button>
+        <button type="button" className="small" disabled={dismiss.isPending} onClick={() => dismiss.mutate(undefined)}>{t("Dismiss")}</button>
+      </div>
+      <p className="muted small">{t("Please check them. They are stored when you select Save.")}</p>
+      <ErrorText error={dismiss.error} />
+    </section>
   );
 }
 

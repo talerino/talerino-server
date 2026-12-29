@@ -1,8 +1,8 @@
 # Local receipt agent
-Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos and PDFs locally, with a desktop app or from the command line. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
-Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), src/Ctrack.ReceiptAgent.Desktop/ (desktop app), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, src/Ctrack.Api/AgentEndpoints.cs
-Related: inventory.md (scan review and apply), sharing.md, security-privacy.md
-Last updated: 2026-12-22
+Summary: An all-in-one program for your own computer (agent + llama.cpp + Qwen3-VL-2B vision model) that reads receipt photos and PDFs locally, and one's own documents if one wants that, with a desktop app or from the command line. It is paired to one account, chosen per user, can be shared with a community, and only ever sees scans routed to it.
+Code: src/Ctrack.ReceiptAgent.Core/ (the agent), src/Ctrack.ReceiptAgent/ (CLI), src/Ctrack.ReceiptAgent.Desktop/ (desktop app), agent/, .github/workflows/agent.yml, db/migrations/0007_receipt_agents.sql, db/migrations/0056_document_reading.sql, src/Ctrack.Api/AgentEndpoints.cs, DocumentReading.cs
+Related: documents.md, inventory.md (scan review and apply), sharing.md, security-privacy.md
+Last updated: 2026-12-29
 
 ## How it works
 
@@ -34,6 +34,16 @@ A PDF is opened in a process of its own (`PdfWorker`): the program starts itself
 At most 5 pages. More pages, a password, a damaged or empty file, or one that takes more than 60 seconds (without the agent's own work on the pages) or 1.5 GB of memory to open give a fixed message and no partial result.
 
 A PDF of several pages can take longer than the 10 minutes for which the server reserves a scan. The result is still accepted: only this agent can be given the scan again, and it reads one at a time. If the agent is stopped or restarted in between, all pages are read again.
+
+### Documents
+
+If its owner has chosen this agent for their documents (documents.md, Read by one's own agent), it asks for the next one when no receipt is waiting (`GET /agent/documents/next`), fetches the file (`GET /agent/documents/{version}/file`) and sends back the result (`POST …/result`) or a reason (`POST …/error`). `DocumentReader`, `DocumentModel`:
+
+1. **Pages:** the first five of a PDF, or the photo, prepared like a receipt's but with at least 1536 pixels on the long side and without looking for a fiscal code.
+2. **Words:** a page's own text if it has any that makes sense; otherwise the model copies the page. An answer that goes round in circles is cut short, and single Cyrillic letters inside a Latin word are put right.
+3. **What it is:** one more question with the picture of the first page and the text gives title, type, other party, dates and up to three tags. A date counts only if it is printed in the text in one of the usual ways: small models like to complete what isn't there.
+
+Before each question it looks for receipts and reads those first. A scanned page takes longer than a receipt, because every word is written down: the made-up policy `agent/samples/document-sl.png` 225 seconds where the sample receipt took 41 (GitHub-hosted runner, no graphics card, 2026-12-29). A PDF with text of its own needs only the last question. The log and the status hold a document's number and the time it took, never a title or a word; how many are waiting only the owner sees, in the app.
 
 ### Measured
 
@@ -83,7 +93,7 @@ Never run the old and the new version side by side: there is one service per com
 
 1. Stop the agent: in the app *Stop* and *Quit*, or Ctrl+C in the terminal. If the service is installed, remove it **from the old folder** (*Remove service*, or `service uninstall`).
 2. Unpack the new version into a new folder, on Windows inside your user profile (e.g. `%LOCALAPPDATA%\ctrack-agent-105`): in a folder like `C:\ctrack-agent` other accounts of the computer may be able to change the programs.
-3. Copy only `agent.json` from the old folder to the new one. It holds the pairing.
+3. Copy only `agent.json` from the old folder to the new one. It holds the pairing. (With the large model also its files, see below.)
 4. Start the new version, install the service again if you used it, and delete the old folder.
 
 If the service still belongs to another folder, the app and `service install` say which one.
@@ -133,7 +143,7 @@ The service runs the agent without anyone signed in. Unpack the bundle in its pe
 
 Without the rights these need, the command says so and exits with code 5. The service uses `agent.json` next to the program (`--config` is refused), and logs, `status.json` and the lock work as for `run` (run mode `service`). Messages that would go to the console go to the log file. Stopping the service stops the model and leaves state `stopped`. To install again (after moving the folder, or after an install that failed half way), run `uninstall` first.
 
-- **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too; the app and `service install` warn about it. Installing in the root of a drive is refused.
+- **Windows:** service `ctrack-agent` under its own virtual account `NT SERVICE\ctrack-agent`, never LocalSystem. Install does not start it; it starts with Windows from then on. After a failure it is restarted (1, 1, then 5 minutes); it stays stopped if the agent is not paired or its token is refused. The account may read the folder and write only `logs\`, `large-model\`, `status.json` and `agent.lock` (not `agent.json`, which names the model program it runs): it can't create files in the folder, so `status.json` is written in place by the service, and those files should not be deleted (if one was, uninstall and install again). If `logDirectory` points elsewhere, grant the account write access there yourself. Keep the agent in a folder of its own inside your user profile (for example `%LOCALAPPDATA%\ctrack-agent`): you can pair there as yourself and other users can't change it. Under `C:\Program Files`, `pair` and `run` would need an administrator terminal, because a normal user can't write `agent.json`, the logs or the status there. A folder directly under `C:\` can usually be changed by every signed-in user, and so by the service too; the app and `service install` warn about it. Installing in the root of a drive is refused.
 - **Linux:** systemd unit `/etc/systemd/system/ctrack-agent.service`, enabled and started at once, running as the user who ran `sudo` (or `doas`, or `pkexec` from the desktop app). It is never installed as root: from a root login, `install` is refused. The file system is read-only for it except the agent folder, and in that folder the programs, `agent.json`, `llama/` and `model/` are read-only too: the service reads untrusted photos and must not be able to change what you later run, perhaps with `sudo`. (A unit installed by an earlier version gets this with `uninstall` and `install`.) It is restarted after 60 seconds whenever it ends, except when the agent is not paired or its token is refused (exit code 2 or 3): pair again, then `sudo ./ctrack-agent service start`.
 
 ### Start at login
@@ -152,9 +162,9 @@ Instead of a service:
 
 ## Status, metrics and settings in the app
 
-**Settings › Agent - OCR** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model and the agent version.
+**Settings › Agent - OCR** shows every agent you own or that is shared with you: online or offline (a heartbeat within the last 3 minutes), its state (idle, reading, paused, starting, no model), queue length, receipts read and failed in the last 24 hours, the average reading time over 7 days, the computer (CPU count, memory, OS), the model, the graphics card in use, what there is to know about the model (a download, why the processor is used) and the agent version.
 
-The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing threads or context size restarts the local model):
+The owner can change these settings in the app; the agent pulls them at its next heartbeat (every minute) and applies them without a restart of the agent (changing the model, the graphics card, threads or context size restarts the local model):
 
 | Setting | Range | Meaning |
 |---|---|---|
@@ -162,6 +172,8 @@ The owner can change these settings in the app; the agent pulls them at its next
 | `maxImageSide` | 640–4000 | long side of the image given to the model |
 | `threads` | 0–128 | CPU threads for the model (0 = automatic) |
 | `contextSize` | 2048–65536 | model context size |
+| `graphics` | true/false | use the graphics card (below) |
+| `model` | standard, large | which model reads (below) |
 | `paused` | true/false | a paused agent gets no work; receipts wait for it |
 
 A setting left empty uses the value in `agent.json`. If the settings that arrive can't be read, the last good ones stay in effect, the agent shows it as its last error, and it looks again when they are changed. Settings are versioned (`settings_version`): `POST /agent/heartbeat` sends the agent's status (a JSON object, at most 8 KB) and returns the current version and settings, and the agent applies them only when the version changes. The heartbeats go on while a receipt is read (state *reading*) or the model is started; settings that arrive then are applied right after that receipt, because applying them can restart the model.
@@ -183,9 +195,31 @@ The status is visible to everyone the agent is shared with, so it holds no recei
 
 ## GPU
 
-The Windows and Linux bundles use the CPU only; how long that takes is under *Bundle*. A llama.cpp build with GPU support can be put in `llama/` instead (then set `llama.extraArgs` to `["-ngl", "99"]`).
+The bundles hold llama.cpp's Vulkan build, which works with cards from NVIDIA, AMD and Intel through their ordinary drivers. It is off until *Runs on: Graphics card* is chosen in the agent's settings in Talerino; the processor then only prepares the pictures.
+
+- With several cards llama.cpp takes those on a card of their own before the graphics inside the processor. As much of the model goes onto the card as fits, the rest stays on the processor.
+- **Without a usable card**, or when the model doesn't start on it or ends in the middle of its work (its memory is full, the driver was updated, the computer slept), the agent goes on with the processor, says so in the app and its window, and tries the card again after an hour. A receipt under way is read once more, on the processor.
+- On Linux the driver's Vulkan part must be installed (`libvulkan1`, and `mesa-vulkan-drivers` for AMD and Intel). The Windows service can use the card too; if it doesn't find it, run the agent in the app.
+- Another build of llama.cpp can be put in `llama/`. If `llama.extraArgs` names a device or layers for it (`-ngl`, `--device`), the choice in the app doesn't count.
+
+`llama/llama-server --list-devices` shows the cards it finds.
+
+## Large model
+
+*Model: Large* in the agent's settings uses Qwen3.5-9B (Q4_K_M, Apache-2.0) instead of Qwen3-VL-2B. It isn't in the bundle: the agent downloads about 7 GB from Hugging Face, once, while the standard model goes on reading, goes on where a broken download ended, and changes over when it is complete. Which files exactly is part of the program (`agent/large-model.json`, with their SHA-256); anything else is thrown away.
+
+- It needs about 8 GB of memory on the graphics card, or as much free RAM without one. If it can't be started, the standard model reads and the app says so.
+- It lies in a folder of its own, `large-model/`, the only one besides `logs/` that the Windows service may write into. Because of that its files are compared with their SHA-256 again before their first use after each start (some seconds); others are deleted and downloaded anew.
+- When you update the agent, you can copy `large-model/` into the new folder too; otherwise it is downloaded again.
+- `ctrack-agent model download` gets it by hand, for a folder the agent can't write to.
+
+**Is it worth it?** On the made-up receipts below both models read all 63 items of the photos and all 16 of the PDFs. Without a graphics card the large one took 311 seconds for a photo and the standard one 95 (GitHub-hosted runners, 2026-12-29). So it brings nothing on clear receipts; it is there for worn or crumpled ones and for documents. Try your own, on your computer: `ctrack-agent compare photo.jpg` (with `--document` for a document) reads a file with both and shows the results and times.
+
+Qwen3.5-4B read everything as well (146 seconds), Qwen3.5-2B 58 of 63 items (103).
 
 ## Local settings (`agent.json`)
+
+Pairing writes the address and the secret; everything else is set in Talerino. The other keys are only for special cases: what is set in Talerino comes first.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -194,18 +228,18 @@ The Windows and Linux bundles use the CPU only; how long that takes is under *Bu
 | `maxImageSide` | 1280 | the picture for the model is shrunk to this many pixels on the long side (lower is faster) |
 | `llama.port` | 8089 | local port of the bundled model server (127.0.0.1 only); if it is in use, the next free one is taken |
 | `llama.threads` | 0 | CPU threads (0 = automatic) |
-| `llama.extraArgs` | `[]` | extra llama-server arguments, e.g. `["-ngl", "99"]` with a GPU build of llama.cpp |
+| `llama.extraArgs` | `[]` | extra llama-server arguments |
 | `llama.externalUrl` | null | use an already running OpenAI-compatible server (e.g. a bigger model in LM Studio or llama.cpp on a GPU machine) instead of the bundled one |
 
 ## Limits
 
-- Photos (JPEG, PNG, TIFF) and PDFs of up to 5 pages without a password. HEIF is reported as a failed scan with a clear message; set the phone camera to JPEG ("Most Compatible").
+- Receipts: photos (JPEG, PNG, TIFF) and PDFs of up to 5 pages without a password. Documents: JPEG, PNG and PDF, of which the first 5 pages are read, up to 100 MB. HEIF is reported as a failed scan with a clear message; set the phone camera to JPEG ("Most Compatible").
 - A 2B model reads clear receipts well; long, crumpled or faded ones need more corrections in the review step. Bigger models can be used through `externalUrl`.
 
 ## Security
 
 - Pairing codes are single-use, expire after 15 minutes and are stored hashed. Agent tokens are 256-bit random, shown once, stored hashed on the server.
-- The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It has no access to the ledger or anything else.
+- The agent API (`/agent/*`) only lets an agent claim scans routed to it whose uploader it still serves, and submit results for scans it holds. It also hands out its owner's documents, one at a time, if the owner has switched that on. It has no access to the ledger or anything else.
 - Photos are untrusted (they can come from other community members): the agent reads the image header first (JPEG, PNG or TIFF, nothing else) and refuses photos over 100 megapixels, or whose size it can't tell for certain, before decoding; the decoder has the same limit set once more. This also bounds the memory for decoding. Pictures are decoded by OpenCV (OpenCvSharp4, slim runtime) and QR codes read by zxing-cpp, native code that is part of the agent program: share an agent only with people you trust, and prefer the background service, whose account can change little.
 - PDFs are opened by PDFium in a separate process, one at a time, that ends with the file, because PDFium ends its process when memory runs out and can't be interrupted. That process limits itself to 1.5 GB of memory (Linux: `RLIMIT_DATA`, Windows: a job object; where that can't be set, PDFs are not opened and the scan is reported as a failed reading), is ended after 60 seconds, and leaves no crash dump; what comes back from it is checked. Scripts, actions, forms and embedded files are never run or opened: the build has no JavaScript and the agent only asks for pictures and text. It is not a sandbox: the process has the same rights as the agent.
 - Results are validated and trimmed by the server; they still go through the user's review before anything is created.
@@ -220,7 +254,7 @@ The build number comes from the workflow (versions.md); there is no version to c
 
 ### Pinned downloads
 
-Every binary the build downloads by itself is named in `agent/bundle.json` with its SHA-256, and the build fails if one doesn't match (`agent/download.sh`): llama.cpp (one exact release), the model, and the two archives only licences are taken from (PDFium's, Intel IPP's). NuGet packages, GitHub actions and the licence texts themselves are not in it.
+The large model, which the agent downloads on a person's computer, is named in `agent/large-model.json`; the build asks Hugging Face whether the files there are still those. Every binary the build downloads by itself is named in `agent/bundle.json` with its SHA-256, and the build fails if one doesn't match (`agent/download.sh`): llama.cpp (one exact release), the model, and the two archives only licences are taken from (PDFium's, Intel IPP's). NuGet packages, GitHub actions and the licence texts themselves are not in it.
 
 To update llama.cpp:
 

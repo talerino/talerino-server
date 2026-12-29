@@ -7,7 +7,7 @@ using Ctrack.Versions;
 namespace Ctrack.ReceiptAgent;
 
 /// <summary>Settings managed in the ctrack app; null means "use agent.json".</summary>
-public sealed record ServerSettings(int? PollSeconds, int? MaxImageSide, int? Threads, int? ContextSize, bool? Paused);
+public sealed record ServerSettings(int? PollSeconds, int? MaxImageSide, int? Threads, int? ContextSize, bool? Paused, bool? Graphics = null, string? Model = null);
 
 /// <summary>
 /// The agent loop: report status and pull settings (heartbeat), ask the server for a scan, read it
@@ -93,6 +93,8 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         lastSeconds = _lastSeconds,
         lastError = _buildError ?? _lastError ?? _settingsError,
         connectedSince = _connectedSince,
+        device = host.Device,
+        note = host.Note,
     };
 
     /// <summary>
@@ -132,7 +134,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     private AgentStatus Snapshot() => new(_connection, _state, _read, _failed, _lastSeconds, _buildError ?? _lastError ?? _settingsError, _nextRetryAt,
         host.ModelName, (int)PollInterval.TotalSeconds, _settings.Threads ?? config.Llama.Threads,
         _settings.ContextSize ?? config.Llama.ContextSize, Paused, CtrackClient.Version, runMode,
-        Environment.ProcessId, DateTime.UtcNow);
+        Environment.ProcessId, DateTime.UtcNow, host.Device, host.Note);
 
     /// <summary>Does long work (model start, a slow scan, waiting to retry) without status.json going stale.</summary>
     private async Task KeepingStatusFreshAsync(Func<Task> work)
@@ -182,10 +184,10 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     /// that died shows while the agent is idle and no receipt has to find out.
     /// </summary>
     private Task EnsureModelAsync(CancellationToken ct) =>
-        _modelError is null && host.IsRunning ? Task.CompletedTask : ModelAsync(() => host.EnsureRunningAsync(ct), ct);
+        _modelError is null && host.IsRunning && !host.Outdated ? Task.CompletedTask : ModelAsync(() => host.EnsureRunningAsync(ct), ct);
 
     private Task ApplySettingsAsync(CancellationToken ct) =>
-        ModelAsync(() => host.ApplyAsync(_settings.Threads, _settings.ContextSize, ct), ct);
+        ModelAsync(() => host.ApplyAsync(new(_settings.Threads, _settings.ContextSize, _settings.Graphics == true, _settings.Model == "large"), ct), ct);
 
     private static bool Unreachable(Exception ex) => ex is HttpRequestException or TaskCanceledException or ResultNotSentException;
     private static bool Stops(Exception ex, CancellationToken ct) => ex is AgentUnauthorizedException || ct.IsCancellationRequested;
@@ -235,7 +237,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     }
 
     /// <summary>
-    /// Handles one scan if there is one. Returns false when there is nothing to do (or paused). Throws when the server or
+    /// Handles one scan if there is one, otherwise one document. Returns false when there is nothing to do (or paused). Throws when the server or
     /// the model fails; a scan that was taken and not read then waits for its lease to end.
     /// </summary>
     public async Task<bool> ProcessOnceAsync(CancellationToken ct)
@@ -254,9 +256,17 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         }
         await EnsureModelAsync(ct);
         if (Paused) { Update(() => _state = "paused"); return false; }
+        if (await ReadNextScanAsync(ct) || await ReadNextDocumentAsync(ct)) return true;
+        Update(() => _state = "idle");
+        return false;
+    }
+
+    /// <summary>False when no receipt is waiting.</summary>
+    private async Task<bool> ReadNextScanAsync(CancellationToken ct)
+    {
         var job = await server.NextAsync(ct);
         Connected();
-        if (job is null) { Update(() => _state = "idle"); return false; }
+        if (job is null) return false;
         try
         {
             await EnsureModelAsync(ct); // it can have died while the server answered
@@ -294,7 +304,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             }
             var seconds = Math.Round(started.Elapsed.TotalSeconds, 1); // without the time the result waits for the server
             var taken = false;
-            await ReportingMeanwhileAsync(async () => taken = await SendResultAsync(job.ScanId, result, ct), ct);
+            await ReportingMeanwhileAsync(async () => taken = await SendResultAsync($"scan {job.ScanId}", () => server.SubmitResultAsync(job.ScanId, result, ct), ct), ct);
             if (!taken) return;
             Update(() =>
             {
@@ -329,12 +339,66 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
     }
 
     /// <summary>
+    /// Reads one of the owner's own documents, if one is waiting. Receipts go first, also between its pages: somebody is waiting for them.
+    /// Neither the log nor the status says more of a document than its number and how long it took.
+    /// </summary>
+    private async Task<bool> ReadNextDocumentAsync(CancellationToken ct)
+    {
+        if (host.Model is not IDocumentModel) return false;
+        if (await server.NextDocumentAsync(ct) is not { } job) return false;
+        var what = $"document {job.VersionId}";
+        Update(() => { _state = "reading"; _nextRetryAt = null; });
+        var busy = Stopwatch.StartNew();
+        try
+        {
+            byte[]? file = null;
+            await ReportingMeanwhileAsync(async () => file = await server.DocumentFileAsync(job.VersionId, ct), ct);
+            if (file is null) { log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: no longer to be read"); return true; }
+            DocumentResult result;
+            try { result = await ReadAsync(file); }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not AgentUnauthorizedException && !ReferenceEquals(ex, _modelError))
+            {
+                if (!await ModelDiedAsync(ex, ct)) throw;
+                log.WriteLine($"{DateTime.Now:HH:mm:ss} the local model stopped while reading {what}; reading it once more");
+                await EnsureModelAsync(ct);
+                result = await ReadAsync(file);
+            }
+            var seconds = busy.Elapsed.TotalSeconds;
+            var taken = false;
+            await ReportingMeanwhileAsync(async () => taken = await SendResultAsync(what, () => server.SubmitDocumentAsync(job.VersionId, result, ct), ct), ct);
+            if (taken) log.WriteLine($"{DateTime.Now:HH:mm:ss} read {what} ({seconds:0}s)");
+        }
+        catch (Exception ex) when (ex is not (AgentUnauthorizedException or ResultNotSentException) && !ct.IsCancellationRequested && !ReferenceEquals(ex, _modelError))
+        {
+            var reason = Describe(ex);
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} {what} failed: {reason}");
+            await server.SubmitDocumentErrorAsync(job.VersionId, ex is NotSupportedException ? ex.Message : reason, ct);
+        }
+        finally { Update(() => _state = _modelError is null ? "idle" : NoModel); }
+        return true;
+
+        Task<DocumentResult> ReadAsync(byte[] file) => DocumentReader.ReadAsync((IDocumentModel)host.Model, file, job, MaxImageSide, async question =>
+        {
+            await ReceiptsFirstAsync(ct);
+            Update(() => _state = "reading");
+            await ReportingMeanwhileAsync(question, ct);
+        }, ct, log);
+    }
+
+    private async Task ReceiptsFirstAsync(CancellationToken ct)
+    {
+        try { while (!Paused && await ReadNextScanAsync(ct)) { } }
+        // The server is away for a moment: the document can go on.
+        catch (Exception ex) when (Unreachable(ex) && !ct.IsCancellationRequested && !ReferenceEquals(ex, _modelError)) { }
+    }
+
+    /// <summary>
     /// Sends a finished result; reading took minutes, so it isn't thrown away while the server is only away for a while (no
     /// answer, 5xx, too many requests). It is kept in memory only, never on the disk or in the log, and sent again with
     /// growing pauses for <see cref="ResultPatience"/>. False when the server doesn't want it (the scan was deleted or given
     /// to another agent, or an earlier try did arrive).
     /// </summary>
-    private async Task<bool> SendResultAsync(Guid scanId, ReceiptResult result, CancellationToken ct)
+    private async Task<bool> SendResultAsync(string what, Func<Task> send, CancellationToken ct)
     {
         var waiting = Stopwatch.StartNew();
         var pause = RetryDelay;
@@ -344,18 +408,18 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
             {
                 try
                 {
-                    await server.SubmitResultAsync(scanId, result, ct);
+                    await send();
                     Connected();
                     return true;
                 }
                 catch (AgentUnauthorizedException)
                 {
-                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server does not take the result (401)");
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: the server does not take the result (401)");
                     throw;
                 }
                 catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
                 {
-                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the server does not take the result ({(int)ex.StatusCode})");
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: the server does not take the result ({(int)ex.StatusCode})");
                     return false;
                 }
                 catch (HttpRequestException ex) when (!Passing(ex)) { throw new ResultRefusedException(ex); } // wrong now and later
@@ -368,12 +432,12 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
                     {
                         // Not away but failing on this very result: handed out again, the scan would be read for ever.
                         if (status == HttpStatusCode.InternalServerError) throw new ResultRefusedException(ex);
-                        log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the result could not be sent ({why}) and is given up. The server hands the scan out again.");
+                        log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: the result could not be sent ({why}) and is given up. The server hands it out again.");
                         throw new ResultNotSentException(ex);
                     }
                     // One last try when the time is up. A wait is cut to whole milliseconds and may end a little early: without the extra it became several.
                     if (pause > left) pause = left + TimeSpan.FromMilliseconds(20);
-                    log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: the result could not be sent ({why}); trying again in {pause.TotalSeconds:0}s");
+                    log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: the result could not be sent ({why}); trying again in {pause.TotalSeconds:0}s");
                     Update(() =>
                     {
                         if (status is null) _connection = "offline";
@@ -386,7 +450,7 @@ public sealed class AgentRunner(CtrackClient server, IModelHost host, AgentConfi
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            log.WriteLine($"{DateTime.Now:HH:mm:ss} scan {scanId}: stopped before the result could be sent. The server hands the scan out again.");
+            log.WriteLine($"{DateTime.Now:HH:mm:ss} {what}: stopped before the result could be sent. The server hands it out again.");
             throw;
         }
 

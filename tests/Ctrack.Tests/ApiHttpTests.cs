@@ -572,6 +572,7 @@ public class ApiHttpTests
             "plugin_people", // which plugins are switched on: what they are allowed is agreed to again
             "calendar_feeds", // a secret address: a new one is made in no time
             "ocr_agents", "ocr_agent_pairings", "backup_agents", "backup_agent_pairings", "backup_runs", "system_backups", // paired programs: paired again
+            "document_readings", // proposals the person has not taken over: read again by a click
         ];
         var tables = (await Q.Scalar<string>(db.ConnectionString("super"), null, """
             select string_agg(table_name, ',') from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'

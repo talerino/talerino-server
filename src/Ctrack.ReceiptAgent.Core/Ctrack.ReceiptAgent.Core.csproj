@@ -4,6 +4,9 @@
     <RootNamespace>Ctrack.ReceiptAgent</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../agent/large-model.json" LogicalName="large-model.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Ctrack.Tests" />
   </ItemGroup>
   <ItemGroup>

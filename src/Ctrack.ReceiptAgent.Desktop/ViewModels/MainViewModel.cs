@@ -148,7 +148,7 @@ public sealed class MainViewModel : Observable
                 AgentRunner.NoModel => "Receipts wait in Talerino until the local model runs again",
                 AgentRunner.WrongBuild => "Receipts wait in Talerino until this is solved. The agent keeps trying.",
                 "starting" => "Loading the local model, this takes about a minute",
-                "reading" => "Reading a receipt",
+                "reading" => "Reading a receipt or a document",
                 "paused" => "Paused in Talerino",
                 _ when status.Connection != "connected" => "The server cannot be reached. The agent keeps trying.",
                 _ => "Waiting for receipts",
@@ -173,7 +173,7 @@ public sealed class MainViewModel : Observable
         Failed = _live ? $"{status!.Failed}" : "–";
         LastTime = _live && status!.LastSeconds is { } seconds ? $"{seconds:0} s" : "–";
         Settings = _live
-            ? $"{status!.Model}\nAsks every {status.PollSeconds} s · {(status.Threads is > 0 and var n ? $"{n} threads" : "threads automatic")} · context {status.ContextSize}"
+            ? $"{status!.Model}\nAsks every {status.PollSeconds} s · {(status.Threads is > 0 and var n ? $"{n} threads" : "threads automatic")} · context {status.ContextSize}\n{(status.Device is { } card ? $"On the graphics card: {card}" : "On the processor")}{(status.Note is { } note ? $"\n{note}" : "")}"
             : "";
     }
 

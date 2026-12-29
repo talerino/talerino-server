@@ -6,7 +6,7 @@ namespace Ctrack.ReceiptAgent;
 
 /// <summary>
 /// The Windows service <c>ctrack-agent</c>, under its own virtual account (never LocalSystem: it decodes untrusted
-/// photos). That account may read the agent folder and write only the logs and a few named files in it.
+/// photos). That account may read the agent folder and write only the logs, one more folder and a few named files in it.
 /// </summary>
 public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? run = null, string? systemDirectory = null,
     Func<string?>? commandLine = null, ServiceSpec? spec = null, string? alsoWritable = null) : IServiceManager
@@ -68,6 +68,7 @@ public sealed class WindowsServiceManager(Func<ServiceCommand, ServiceResult>? r
             Sc("failure", _spec.Name, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/300000"),
             Grant(dir, "(OI)(CI)RX"),
             Grant($@"{dir}\logs", "(OI)(CI)M", $@"{dir}\logs\.keep"),
+            .. _spec.Folder is { } folder ? [Grant($@"{dir}\{folder}", "(OI)(CI)M", $@"{dir}\{folder}\.keep")] : (ServiceCommand[])[],
             // No right to write agent.json: it names the llama-server program, and the service only reads it.
             .. _spec.Writable.Select(Writable),
             .. AllowCommands(agentExe, agentDir),

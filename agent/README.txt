@@ -30,6 +30,7 @@ On the command line (Windows PowerShell: .\ctrack-agent, Linux: ./ctrack-agent)
   ctrack-agent read sample-receipt.png       a test; the first time takes about a minute
   ctrack-agent pair https://your-ctrack-server ABCD-2345 --name "Home PC"
   ctrack-agent run                           leave it running; Ctrl+C stops it
+  ctrack-agent compare photo.jpg             reads a file with both models and shows the difference
   ctrack-agent status                        checks settings and the connection
   ctrack-agent service install               background service: on Windows in an administrator
                                              terminal, then "service start"; on Linux with sudo
@@ -38,13 +39,16 @@ On the command line (Windows PowerShell: .\ctrack-agent, Linux: ./ctrack-agent)
 Upgrading
   1. Stop the old agent (Stop and Quit in the app). If the service is installed, remove it from the old folder.
   2. Unpack the new version into a new folder, on Windows inside your user profile (%LOCALAPPDATA%).
-  3. Copy only agent.json from the old folder: it holds the pairing.
+  3. Copy only agent.json from the old folder: it holds the pairing. You can also copy the folder large-model, if there
+     is one, or it is downloaded again.
   4. Start the new version, install the service again if you used it, delete the old folder.
   Never run both.
 
 It reads photos (JPEG, PNG, TIFF) and PDFs of up to 5 pages without a password, and looks for new receipts
 every 10 seconds. Receipts uploaded while the computer is off are read when it is back. Only one agent runs
 per folder.
+
+The model, the graphics card and everything else are set in Talerino: Settings > Agent - OCR.
 
 Needs: 64-bit Windows 10+ or Linux (glibc); about 3 GB of free RAM. Windows also needs the Microsoft Visual C++
 Redistributable (x64), which many computers have: https://aka.ms/vc14/vc_redist.x64.exe

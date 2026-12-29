@@ -22,7 +22,9 @@ public sealed record DefaultsBody(string? DefaultCurrency, string? DefaultVisibi
 public sealed record AgentPairBody(string Code, string? Name);
 public sealed record AgentErrorBody(string Message);
 /// <summary>Settings the owner manages in the app; the agent pulls them with every heartbeat. Null = agent's own default.</summary>
-public sealed record AgentSettings(int? PollSeconds, int? MaxImageSide, int? Threads, int? ContextSize, bool? Paused);
+/// <param name="Graphics">Use the computer's graphics card, if it has one.</param>
+/// <param name="Model">standard or large.</param>
+public sealed record AgentSettings(int? PollSeconds, int? MaxImageSide, int? Threads, int? ContextSize, bool? Paused, bool? Graphics = null, string? Model = null);
 
 /// <summary>
 /// Local receipt agents. Users pair an agent with a one-time code, choose it as their receipt reader,
@@ -41,7 +43,7 @@ public static class AgentEndpoints
     public static string NormalizeCode(string code) => PairingCode.Normalize(code);
 
     /// <summary>The agent id for a valid bearer token, or null.</summary>
-    private static async Task<Guid?> AuthenticateAgentAsync(HttpContext ctx, NpgsqlDataSource data)
+    internal static async Task<Guid?> AuthenticateAgentAsync(HttpContext ctx, NpgsqlDataSource data)
     {
         var header = ctx.Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer " + TokenPrefix, StringComparison.Ordinal)) return null;
@@ -84,7 +86,7 @@ public static class AgentEndpoints
                 var json = JsonSerializer.Serialize(new Dictionary<string, object?>
                 {
                     ["pollSeconds"] = b.PollSeconds, ["maxImageSide"] = b.MaxImageSide, ["threads"] = b.Threads,
-                    ["contextSize"] = b.ContextSize, ["paused"] = b.Paused,
+                    ["contextSize"] = b.ContextSize, ["paused"] = b.Paused, ["graphics"] = b.Graphics, ["model"] = b.Model,
                 }.Where(kv => kv.Value is not null).ToDictionary(), Camel);
                 var n = await Cmd(c, t, """
                     update app.ocr_agents set settings = @s::jsonb, settings_version = settings_version + 1
@@ -317,10 +319,11 @@ public static class AgentEndpoints
         { MaxImageSide: < 640 or > 4000 } => "maxImageSide must be between 640 and 4000",
         { Threads: < 0 or > 128 } => "threads must be between 0 (automatic) and 128",
         { ContextSize: < 2048 or > 65536 } => "contextSize must be between 2048 and 65536",
+        { Model: not (null or "standard" or "large") } => "model must be standard or large",
         _ => null,
     };
 
-    private static string? Trim(string? s, int max) =>
+    internal static string? Trim(string? s, int max) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Trim() is var t && t.Length > max ? t[..max] : s.Trim();
 
     internal static string Base64Url(byte[] bytes) =>

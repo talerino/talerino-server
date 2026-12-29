@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Documents: your own agent can read them. The search then finds words in scans and photos too, and the agent suggests a title, type, other party, dates and tags; nothing changes until you accept it. Switch it on under Settings, *Agent - OCR*. It needs the new version of the agent.
+- Agent - OCR: it can use your computer's graphics card (NVIDIA, AMD, Intel), and a larger model can be chosen. Both are in the agent's settings and need its new version.
 - Documents: tags are labels now, with suggestions of the ones you use, and the list can be filtered by them.
 - Credit cards: a purchase can be divided into monthly instalments, with the fee your bank charges for each. Switch it on under Accounts, with *Instalments* on the card.
 - A user guide in the app, in English and Slovenian. The question mark at the top of each page opens the chapter for that page.
