@@ -61,6 +61,7 @@ public sealed class DemoTests
         Assert.Equal(1, await Q.Scalar<long>(app, visitor, "select count(*) from app.entries e where visibility = 'amount_only' and not app.can_see_details(e.id)"));
         Assert.Equal(1, await Q.Scalar<long>(app, visitor, "select count(*) from app.shopping_items where text = 'Toilet paper' and added_by <> app.current_user_id()"));
         Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.entries where occurred_on > current_date"));
+        Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.entries e where not exists (select 1 from app.entry_details d where d.entry_id = e.id)")); // would look private
         // Consumables shows what is counted in stock; receipts know the items.
         Assert.Equal(6, await Q.Scalar<long>(app, visitor, "select count(*) from app.products where track_mode = 'stock'"));
         Assert.Equal(2, await Q.Scalar<long>(app, visitor, "select count(*) from app.receipt_lines where product_id is not null"));

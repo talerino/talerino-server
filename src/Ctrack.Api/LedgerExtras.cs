@@ -112,6 +112,7 @@ public static class LedgerExtras
                 await Cmd(c, t, "update app.receipts set purchased_on = @on where entry_id = @id")
                     .P("on", b.OccurredOn, NpgsqlDbType.Date).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 await Endpoints.BelongsAsync(c, t, id, b.CostCentres, b.Project);
+                await Instalments.FollowAsync(c, t, id, b);
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.update", id.ToString());
                 return Results.NoContent();
             });
@@ -119,7 +120,7 @@ public static class LedgerExtras
 
         api.MapDelete("/entries/{id:guid}", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
         {
-            var n = await Cmd(c, t, "delete from app.entries where id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+            var n = await Cmd(c, t, $"delete from app.entries where id = @id or id in ({Instalments.Together})").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             if (n == 0) return Results.NotFound();
             await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "entry.delete", id.ToString());
             return Results.NoContent();

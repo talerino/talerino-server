@@ -18,7 +18,7 @@ begin
   insert into app.accounts (owner_id, name, type, currency, opening_minor, community_id) values (me, '{{Household account|Gospodinjski račun}}', 'checking', 'EUR', 38000, home_id) returning id into shared;
   insert into app.accounts (owner_id, name, type, currency, opening_minor) values (me, '{{Savings|Varčevanje}}', 'savings', 'EUR', 185000) returning id into savings;
   insert into app.accounts (owner_id, name, type, currency, opening_minor) values (me, '{{Wallet|Denarnica}}', 'cash', 'EUR', 6000) returning id into cash;
-  insert into app.accounts (owner_id, name, type, currency) values (me, '{{Credit card|Kreditna kartica}}', 'credit', 'EUR') returning id into card;
+  insert into app.accounts (owner_id, name, type, currency, instalments, instalment_fee_minor) values (me, '{{Credit card|Kreditna kartica}}', 'credit', 'EUR', true, 50) returning id into card;
   insert into app.accounts (owner_id, name, type, currency, opening_minor) values (me, '{{Home loan|Stanovanjsko posojilo}}', 'loan', 'EUR', -9390000) returning id into loan;
   insert into app.accounts (owner_id, name, kind, type, parent_id, currency) values (me, '{{Holiday|Počitnice}}', 'virtual', 'savings', savings, 'EUR') returning id into holiday;
   insert into app.user_preferences (user_id, default_currency, default_account_id) values (me, 'EUR', current_acc)
@@ -100,7 +100,8 @@ begin
   end loop;
   -- The credit card is paid off on the 28th.
   for r in select date_trunc('month', occurred_on)::date + 27 as on_day, sum(amount_minor)::bigint as minor from app.entries where account_id = card group by 1 having date_trunc('month', min(occurred_on))::date + 27 <= today order by 1 loop
-    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency) values (current_acc, card, me, 'transfer', r.on_day, r.minor, 'EUR');
+    insert into app.entries (account_id, to_account_id, created_by, kind, occurred_on, amount_minor, currency) values (current_acc, card, me, 'transfer', r.on_day, r.minor, 'EUR') returning id into e;
+    insert into app.entry_details (entry_id, payee_text) values (e, '{{Card payment|Plačilo kartice}}');
   end loop;
   -- Paid from the shared account, but not said for what: the second person sees the amount only.
   insert into app.entries (account_id, created_by, kind, occurred_on, amount_minor, currency, visibility) values (shared, me, 'expense', today - 8, 4650, 'EUR', 'amount_only') returning id into e;

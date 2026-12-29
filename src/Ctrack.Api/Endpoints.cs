@@ -11,15 +11,18 @@ namespace Ctrack.Api;
 public sealed record MeDto(Guid Id, string Name, string Email, DateTimeOffset? DemoEndsAt = null);
 /// <param name="BalanceMinor">Today.</param>
 /// <param name="LaterMinor">With the entries dated ahead; null when there are none.</param>
+/// <param name="Instalments">A card on which a purchase can be paid in instalments; InstalmentFeeMinor is what the bank charges for each.</param>
 /// <param name="Source">Its payments come by themselves, such as from a bank: "mine" through one's own connection, "other" through somebody else's; null: entered by hand.</param>
 public sealed record AccountDto(Guid Id, string Name, string Kind, string Type, string Currency, Guid? ParentId,
     string Role, string DefaultVisibility, long BalanceMinor, Guid? CommunityId, bool CommunityOwned, bool Mine, string CommunityRole, long OpeningMinor,
-    long? LaterMinor, string? Source, bool Archived);
+    long? LaterMinor, string? Source, bool Archived, bool Instalments, long InstalmentFeeMinor);
 public sealed record NewAccount(string Name, string? Kind, string? Type, string? Currency, Guid? ParentId,
     long OpeningMinor = 0, string? DefaultVisibility = null, Guid? CommunityId = null, string? CommunityRole = null);
 public sealed record OpeningBody(long OpeningMinor);
+public sealed record InstalmentsBody(bool Instalments, long FeeMinor = 0);
 public sealed record NewMember(string Email, string Role);
-public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId);
+public sealed record EntryDetailsDto(Guid? CategoryId, string? Payee, string? Note, string[] Tags, Guid? CardId,
+    int? InstalmentNo = null, int? InstalmentOf = null);
 /// <summary>Details is null when the viewer may only see the amount.</summary>
 /// <param name="ChangedAt">Which state of the entry this is, for the person who can edit it: an edit says it, so that it can't undo a later one.</param>
 public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? AmountMinor, string Currency,
@@ -28,11 +31,12 @@ public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? A
 /// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
 /// <param name="Refund">Income only: money that came back, which lowers the spending instead of counting as income.</param>
 /// <param name="CostCentres">What it was for, and Project: where it belongs. Saved with the entry or not at all.</param>
+/// <param name="Instalments">An expense on a card that offers it: in how many instalments AmountMinor is paid. OccurredOn is the day of the first.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
     string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null, bool Refund = false,
-    CostPart[]? CostCentres = null, EntryProjectBody? Project = null);
+    CostPart[]? CostCentres = null, EntryProjectBody? Project = null, int? Instalments = null);
 
 public static class Endpoints
 {
@@ -89,7 +93,8 @@ public static class Endpoints
                        a.opening_minor + b.today,
                        a.community_id, a.owner_id is null, (a.owner_id = app.current_user_id()) is true, a.community_role, a.opening_minor,
                        case when b.ahead then a.opening_minor + b.every end,
-                       (select case when k.r_mine then 'mine' else 'other' end from app.source_bound() k where k.r_account = a.id)
+                       (select case when k.r_mine then 'mine' else 'other' end from app.source_bound() k where k.r_account = a.id),
+                       a.instalments, a.instalment_fee_minor
                 from app.accounts a cross join lateral (
                     select coalesce(sum(x.minor) filter (where x.occurred_on <= current_date), 0) as today, coalesce(sum(x.minor), 0) as every,
                            coalesce(bool_or(x.occurred_on > current_date), false) as ahead
@@ -105,7 +110,7 @@ public static class Endpoints
             var list = new List<AccountDto>();
             while (await r.ReadAsync())
                 list.Add(new AccountDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4),
-                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetString(15), archived ?? false));
+                    r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? "owner" : r.GetString(6), r.GetString(7), r.GetInt64(8), r.IsDBNull(9) ? null : r.GetGuid(9), r.GetBoolean(10), r.GetBoolean(11), r.GetString(12), r.GetInt64(13), r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetString(15), archived ?? false, r.GetBoolean(16), r.GetInt64(17)));
             return Results.Ok(list);
         })));
 
@@ -154,6 +159,20 @@ public static class Endpoints
                 cmd.Parameters.AddWithValue("id", id);
                 if (await cmd.ExecuteNonQueryAsync() == 0) return Results.NotFound();
                 await Audit.WriteAsync(conn, tx, "user", me.ToString(), "account.opening", id.ToString());
+                return Results.NoContent();
+            }));
+        });
+
+        // Whether purchases on this card can be paid in instalments. What is entered already stays as it is.
+        api.MapPut("/accounts/{id:guid}/instalments", (Guid id, InstalmentsBody body, HttpContext ctx, Db db) =>
+        {
+            if (body.FeeMinor < 0) return Task.FromResult(Results.BadRequest("The fee cannot be negative"));
+            return Guard(() => db.AsUserAsync<IResult>(ctx.User.UserId(), async (conn, tx) =>
+            {
+                var n = await Cmd(conn, tx, "update app.accounts set instalments = @on, instalment_fee_minor = @fee where id = @id and type = 'credit' and app.member_role(id) in ('owner', 'manager')")
+                    .P("on", body.Instalments, NpgsqlDbType.Boolean).P("fee", body.Instalments ? body.FeeMinor : 0, NpgsqlDbType.Bigint).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
+                if (n == 0) return Results.NotFound();
+                await Audit.WriteAsync(conn, tx, "user", ctx.User.UserId().ToString(), "account.instalments", id.ToString());
                 return Results.NoContent();
             }));
         });
@@ -232,7 +251,8 @@ public static class Endpoints
                            d.entry_id is not null, d.category_id, d.payee_text, d.note, d.tags, d.card_id, e.to_amount_minor, e.refund,
                            -- Half of a loan's instalment: the other half goes with it. Said only to who sees the details.
                            d.entry_id is not null and exists (select 1 from app.loan_payments p where p.principal_entry_id = e.id or p.interest_entry_id = e.id),
-                           case when e.created_by = app.current_user_id() then e.updated_at end
+                           case when e.created_by = app.current_user_id() then e.updated_at end,
+                           d.instalment_no::int, d.instalment_of::int
                     from app.entries e
                     left join app.entry_details d on d.entry_id = e.id
                     where (e.account_id = @a or e.to_account_id = @a)
@@ -252,7 +272,8 @@ public static class Endpoints
                             r.IsDBNull(12) ? null : r.GetString(12),
                             r.IsDBNull(13) ? null : r.GetString(13),
                             r.GetFieldValue<string[]>(14),
-                            r.IsDBNull(15) ? null : r.GetGuid(15))
+                            r.IsDBNull(15) ? null : r.GetGuid(15),
+                            r.IsDBNull(20) ? null : r.GetInt32(20), r.IsDBNull(21) ? null : r.GetInt32(21))
                         : null;
                     list.Add(new EntryDto(r.GetGuid(0), r.GetString(1), r.GetFieldValue<DateOnly>(2),
                         r.IsDBNull(3) ? null : r.GetInt64(3), r.GetString(4), r.GetGuid(5),
@@ -274,98 +295,116 @@ public static class Endpoints
             if (body.Refund && body.Kind != EntryKinds.Income) return Task.FromResult(Results.BadRequest("Only income can be a refund"));
             if (body.CostCentres is not null && CostCentreEndpoints.Wrong(body.CostCentres) is { } wrong) return Task.FromResult(Results.BadRequest(wrong));
 
+            if (body.Instalments is { } count && Instalments.Wrong(body, count) is { } no) return Task.FromResult(Results.BadRequest(no));
+
             var me = ctx.User.UserId();
             return Guard(() => db.AsUserAsync<IResult>(me, async (conn, tx) =>
             {
-                await using var cmd = new NpgsqlCommand("""
-                    insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility, refund)
-                    select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, @arrived, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility), @refund
-                    from app.accounts a where a.id = @a
-                    on conflict (id) do nothing
-                    returning id
-                    """, conn, tx);
-                cmd.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
-                cmd.Parameters.AddWithValue("a", body.AccountId);
-                cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
-                cmd.Parameters.AddWithValue("me", me);
-                cmd.Parameters.AddWithValue("kind", body.Kind);
-                cmd.Parameters.AddWithValue("on", body.OccurredOn);
-                cmd.Parameters.AddWithValue("amount", body.AmountMinor);
-                cmd.Parameters.AddWithValue("refund", body.Refund);
-                cmd.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
-                cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
-                cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
-                if (await cmd.ExecuteScalarAsync() is not Guid entryId)
-                {
-                    // Saved already, by the same person: the answer got lost, so give it again. Another entry under the same id is
-                    // a mistake that must be heard of, or it would be lost.
-                    await using var saved = new NpgsqlCommand("""
-                        select account_id = @a and kind = @kind and refund = @refund and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
-                               and coalesce(to_amount_minor, amount_minor) = coalesce(@arrived, amount_minor)
-                               and visibility = coalesce(@vis, visibility)
-                               and d.category_id is not distinct from @cat and d.card_id is not distinct from @card
-                               and d.payee_text is not distinct from @payee and d.note is not distinct from @note and d.tags is not distinct from @tags
-                        from app.entries e join app.entry_details d on d.entry_id = e.id where e.id = @id and e.created_by = @me
-                        """, conn, tx);
-                    saved.Parameters.AddWithValue("a", body.AccountId);
-                    saved.Parameters.AddWithValue("kind", body.Kind);
-                    saved.Parameters.AddWithValue("refund", body.Refund);
-                    saved.Parameters.AddWithValue("on", body.OccurredOn);
-                    saved.Parameters.AddWithValue("amount", body.AmountMinor);
-                    saved.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
-                    saved.Parameters.AddWithValue("me", me);
-                    saved.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
-                    saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
-                    var same = await saved.ExecuteScalarAsync();
-                    if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project);
-                    return same switch
-                    {
-                        true => Results.Ok(new { id = body.Id }),
-                        false => Results.Conflict("This entry has already been saved with different values. Reload the page and edit the saved entry."),
-                        _ => Results.NotFound("Account not found"),
-                    };
-                }
-
-                await using (var d = new NpgsqlCommand("""
-                    insert into app.entry_details (entry_id, card_id, category_id, payee_text, note, tags, classified_by)
-                    values (@id, @card, @cat, @payee, @note, @tags, case when @cat is null then null else 'user' end)
-                    """, conn, tx))
-                {
-                    d.Parameters.AddWithValue("id", entryId);
-                    d.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
-                    d.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
-                    d.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
-                    d.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
-                    d.Parameters.AddWithValue("tags", body.Tags ?? []);
-                    await d.ExecuteNonQueryAsync();
-                }
-
-                // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
-                await using (var link = new NpgsqlCommand("select app.auto_link_entry(@id)", conn, tx))
-                {
-                    link.Parameters.AddWithValue("id", entryId);
-                    await link.ExecuteScalarAsync();
-                }
-
-                foreach (var viewer in body.Viewers ?? [])
-                {
-                    await using var v = new NpgsqlCommand("insert into app.entry_viewers (entry_id, user_id) values (@e, @u)", conn, tx);
-                    v.Parameters.AddWithValue("e", entryId);
-                    v.Parameters.AddWithValue("u", viewer);
-                    await v.ExecuteNonQueryAsync();
-                }
-
-                await BelongsAsync(conn, tx, entryId, body.CostCentres, body.Project);
-                await Audit.WriteAsync(conn, tx, "user", me.ToString(), "entry.create", entryId.ToString());
-                return Results.Created($"/api/entries/{entryId}", new { id = entryId });
+                if (body.Instalments is null) return await SaveAsync(conn, tx, me, body);
+                var card = await Cmd(conn, tx, "select instalments, instalment_fee_minor as fee from app.accounts where id = @a").P("a", body.AccountId, NpgsqlDbType.Uuid).RowAsync();
+                if (card is null) return Results.NotFound("Account not found");
+                if (card["instalments"] is not true) return Results.BadRequest("This account does not offer payment in instalments");
+                return await Instalments.SaveAsync(conn, tx, me, body, body.Instalments.Value, (long)card["fee"]!);
             }));
         });
+    }
+
+    /// <summary>Saves one entry with everything that belongs to it.</summary>
+    /// <param name="part">Which instalment of a purchase it is, when it is one.</param>
+    internal static async Task<IResult> SaveAsync(NpgsqlConnection conn, NpgsqlTransaction tx, Guid me, NewEntry body, Instalment? part = null)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            insert into app.entries (id, account_id, to_account_id, created_by, kind, occurred_on, amount_minor, to_amount_minor, currency, visibility, refund)
+            select coalesce(@id, gen_random_uuid()), @a, @to, @me, @kind, @on, @amount, @arrived, coalesce(@cur, a.currency), coalesce(@vis, a.default_visibility), @refund
+            from app.accounts a where a.id = @a
+            on conflict (id) do nothing
+            returning id
+            """, conn, tx);
+        cmd.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("a", body.AccountId);
+        cmd.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("me", me);
+        cmd.Parameters.AddWithValue("kind", body.Kind);
+        cmd.Parameters.AddWithValue("on", body.OccurredOn);
+        cmd.Parameters.AddWithValue("amount", body.AmountMinor);
+        cmd.Parameters.AddWithValue("refund", body.Refund);
+        cmd.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("cur", NpgsqlDbType.Text) { Value = (object?)body.Currency?.ToUpperInvariant() ?? DBNull.Value });
+        cmd.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
+        if (await cmd.ExecuteScalarAsync() is not Guid entryId)
+        {
+            // Saved already, by the same person: the answer got lost, so give it again. Another entry under the same id is
+            // a mistake that must be heard of, or it would be lost.
+            await using var saved = new NpgsqlCommand("""
+                select account_id = @a and kind = @kind and refund = @refund and occurred_on = @on and amount_minor = @amount and to_account_id is not distinct from @to
+                       and coalesce(to_amount_minor, amount_minor) = coalesce(@arrived, amount_minor)
+                       and visibility = coalesce(@vis, visibility)
+                       and d.category_id is not distinct from @cat and d.card_id is not distinct from @card
+                       and d.payee_text is not distinct from @payee and d.note is not distinct from @note and d.tags is not distinct from @tags
+                       and d.instalment_of is not distinct from @of
+                from app.entries e join app.entry_details d on d.entry_id = e.id where e.id = @id and e.created_by = @me
+                """, conn, tx);
+            saved.Parameters.AddWithValue("a", body.AccountId);
+            saved.Parameters.AddWithValue("kind", body.Kind);
+            saved.Parameters.AddWithValue("refund", body.Refund);
+            saved.Parameters.AddWithValue("on", body.OccurredOn);
+            saved.Parameters.AddWithValue("amount", body.AmountMinor);
+            saved.Parameters.Add(new NpgsqlParameter("arrived", NpgsqlDbType.Bigint) { Value = (object?)body.ToAmountMinor ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("to", NpgsqlDbType.Uuid) { Value = (object?)body.ToAccountId ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = (object?)body.Id ?? DBNull.Value });
+            saved.Parameters.AddWithValue("me", me);
+            saved.Parameters.Add(new NpgsqlParameter("of", NpgsqlDbType.Integer) { Value = (object?)part?.Of ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("vis", NpgsqlDbType.Text) { Value = (object?)body.Visibility ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
+            saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
+            var same = await saved.ExecuteScalarAsync();
+            if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project);
+            return same switch
+            {
+                true => Results.Ok(new { id = body.Id }),
+                false => Results.Conflict("This entry has already been saved with different values. Reload the page and edit the saved entry."),
+                _ => Results.NotFound("Account not found"),
+            };
+        }
+
+        await using (var d = new NpgsqlCommand("""
+            insert into app.entry_details (entry_id, card_id, category_id, payee_text, note, tags, classified_by, instalment_plan, instalment_no, instalment_of)
+            values (@id, @card, @cat, @payee, @note, @tags, case when @cat is null then null else 'user' end, @plan, @no, @of)
+            """, conn, tx))
+        {
+            d.Parameters.AddWithValue("id", entryId);
+            d.Parameters.Add(new NpgsqlParameter("card", NpgsqlDbType.Uuid) { Value = (object?)body.CardId ?? DBNull.Value });
+            d.Parameters.Add(new NpgsqlParameter("cat", NpgsqlDbType.Uuid) { Value = (object?)body.CategoryId ?? DBNull.Value });
+            d.Parameters.Add(new NpgsqlParameter("payee", NpgsqlDbType.Text) { Value = (object?)body.Payee?.Trim() ?? DBNull.Value });
+            d.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
+            d.Parameters.AddWithValue("tags", body.Tags ?? []);
+            d.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Uuid) { Value = (object?)part?.Plan ?? DBNull.Value });
+            d.Parameters.Add(new NpgsqlParameter("no", NpgsqlDbType.Smallint) { Value = (object?)(short?)part?.No ?? DBNull.Value });
+            d.Parameters.Add(new NpgsqlParameter("of", NpgsqlDbType.Smallint) { Value = (object?)(short?)part?.Of ?? DBNull.Value });
+            await d.ExecuteNonQueryAsync();
+        }
+
+        // Attach to an item when the payee has a default one (e.g. electricity -> Apartment).
+        await using (var link = new NpgsqlCommand("select app.auto_link_entry(@id)", conn, tx))
+        {
+            link.Parameters.AddWithValue("id", entryId);
+            await link.ExecuteScalarAsync();
+        }
+
+        foreach (var viewer in body.Viewers ?? [])
+        {
+            await using var v = new NpgsqlCommand("insert into app.entry_viewers (entry_id, user_id) values (@e, @u)", conn, tx);
+            v.Parameters.AddWithValue("e", entryId);
+            v.Parameters.AddWithValue("u", viewer);
+            await v.ExecuteNonQueryAsync();
+        }
+
+        await BelongsAsync(conn, tx, entryId, body.CostCentres, body.Project);
+        await Audit.WriteAsync(conn, tx, "user", me.ToString(), "entry.create", entryId.ToString());
+        return Results.Created($"/api/entries/{entryId}", new { id = entryId });
     }
 
     /// <summary>What an entry was for and the project it belongs to, in the transaction that saves the entry. Null: not said, so it stays as it is.</summary>
