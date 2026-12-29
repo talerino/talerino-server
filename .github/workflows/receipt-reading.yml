@@ -34,9 +34,10 @@ jobs:
       fail-fast: false
       matrix:
         # The list is in tests/Ctrack.ReceiptBench/Program.cs; 5 is the default, 6 the default for PDFs.
-        variant: ${{ fromJSON(inputs.full && '[0, 1, 2, 3, 4, 5, 6, 7]' || '[5, 6]') }}
+        variant: [5, 6]
+        size: [Qwen3-VL-2B, 2B, 4B, 9B]
     runs-on: ubuntu-latest
-    timeout-minutes: 120   # usually 15 to 40
+    timeout-minutes: 330   # usually 15 to 40
     env:
       GH_TOKEN: ${{ github.token }}
       DOTNET_NOLOGO: "true"
@@ -54,21 +55,37 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4
         with:
           path: ~/model-cache
-          key: model-${{ hashFiles('agent/bundle.json') }}
+          key: measure-${{ matrix.size }}
       - name: llama.cpp and the model
-        run: agent/fetch-runtime.sh linux-x64 /tmp/agent
+        run: |
+          # Only to measure: the files are not published, so their checksum is taken as it comes and printed.
+          S=${{ matrix.size }}
+          if [ "$S" != Qwen3-VL-2B ]; then
+            mkdir -p ~/model-cache
+            U=https://huggingface.co/unsloth/Qwen3.5-$S-GGUF/resolve/main
+            M=Qwen3.5-$S-Q4_K_M.gguf; P=mmproj-Qwen3.5-$S-F16.gguf
+            [ -f ~/model-cache/$M ] || curl -fL --retry 3 -o ~/model-cache/$M "$U/$M"
+            [ -f ~/model-cache/$P ] || curl -fL --retry 3 -o ~/model-cache/$P "$U/mmproj-F16.gguf"
+            (cd ~/model-cache && sha256sum $M $P)
+            H1=$(sha256sum ~/model-cache/$M | cut -d' ' -f1); H2=$(sha256sum ~/model-cache/$P | cut -d' ' -f1)
+            jq --arg u "$U" --arg m "$M" --arg p "$P" --arg h1 "$H1" --arg h2 "$H2" '.model.files=[{url:($u+"/"+$m),path:("model/"+$m),sha256:$h1},{url:($u+"/mmproj-F16.gguf"),path:("model/"+$p),sha256:$h2}]' agent/bundle.json > /tmp/b.json && cp /tmp/b.json agent/bundle.json
+          fi
+          agent/fetch-runtime.sh linux-x64 /tmp/agent
+          if [ "$S" != Qwen3-VL-2B ]; then jq '.llama.extraArgs=["--reasoning-budget","0"]' /tmp/agent/agent.json > /tmp/a.json && cp /tmp/a.json /tmp/agent/agent.json; fi
+          cat /tmp/agent/agent.json
       - name: Read them
         run: |
           mkdir /tmp/rows
           lscpu | grep -E '^(CPU\(s\)|Model name)'   # runners differ in speed by up to two times
           N=${{ matrix.variant }}
-          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json "$N" "/tmp/rows/summary-$N.md" "/tmp/rows/details-$N.md"
+          dotnet run --project tests/Ctrack.ReceiptBench -c Release -- /tmp/receipts /tmp/agent/agent.json "$N" "/tmp/rows/summary-$N-${{ matrix.size }}.md" "/tmp/rows/details-$N-${{ matrix.size }}.md"
+          sed -i "s/^| /| ${{ matrix.size }}, /" /tmp/rows/*.md; cat /tmp/rows/*.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with:
-          name: rows-${{ matrix.variant }}
+          name: rows-${{ matrix.variant }}-${{ matrix.size }}
           path: /tmp/rows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
-        if: matrix.variant == 5
+        if: matrix.variant == 5 && matrix.size == '4B'
         with:
           name: receipts
           path: /tmp/receipts
