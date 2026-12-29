@@ -73,6 +73,8 @@ button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius:
 .page { padding: 24px 28px 60px; display: flex; flex-direction: column; gap: 24px; }
 .page.narrow { max-width: 760px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.head.one { flex-wrap: nowrap; align-items: flex-start; }
+.head.one h3 { min-width: 0; overflow-wrap: anywhere; }
 .head > h1 { flex: 1 1 200px; }
 .head > .row .btn { width: auto; }
 .head b { display: inline-flex; align-items: center; gap: 8px; }
