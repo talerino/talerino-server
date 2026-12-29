@@ -14,6 +14,7 @@ import { CommunityPage } from "./pages/CommunityPage";
 import { Dashboard } from "./pages/Dashboard";
 import { Defaults } from "./pages/Defaults";
 import { Documents } from "./pages/Documents";
+import { Events } from "./pages/Events";
 import { CostCentrePage } from "./pages/CostCentrePage";
 import { CostCentres } from "./pages/CostCentres";
 import { ForecastPage } from "./pages/ForecastPage";
@@ -100,6 +101,7 @@ function Pages({ me }: { me: Me }) {
         <Route path="/planned" element={<Planned />} />
         <Route path="/forecasts" element={<Forecasts />} />
         <Route path="/forecasts/:id" element={<ForecastPage />} />
+        <Route path="/events" element={<Events />} />
         <Route path="/cost-centres" element={<CostCentres />} />
         <Route path="/cost-centres/:id" element={<CostCentrePage />} />
         <Route path="/accounts" element={<Accounts />} />

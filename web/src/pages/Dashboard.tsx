@@ -1,4 +1,5 @@
 import { standing, useDocuments } from "../documents";
+import { soon, useEvents, when } from "../events";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Account, type Backup, type Batch, type CashflowMonth, type Networth, type Planned, type RecentEntry, type ShoppingItem } from "../api";
@@ -73,6 +74,7 @@ export function Dashboard() {
           {tx("Converted at reference rates: {0}.", worth.data.converted.map((o) => t("{0} (rate of {1}{2})", money(o.netWorthMinor, o.currency), date(o.rateOn), o.old ? t(", no newer rate available") : "")).join(", "))}
         </p>
       )}
+      <NextEvents />
       <ComingUp />
       <MyCommunities />
         <div className="grid">
@@ -156,6 +158,26 @@ export function Dashboard() {
 function Bar({ minor, max, min, color, title }: { minor: number; max: number; min: number; color: string; title: string }) {
   const part = (x: number) => `${(x / (max - min)) * 100}%`;
   return <span className="slot" title={title}><i className={minor < 0 ? "below" : undefined} style={{ height: part(Math.abs(minor)), bottom: part(minor < 0 ? -min + minor : -min), background: color }} />{min < 0 && <u style={{ bottom: part(-min) }} />}</span>;
+}
+
+/** What is on in the next seven days, each event with its next date. */
+function NextEvents() {
+  const events = useEvents();
+  const until = addDays(today(), 7);
+  const near = (events.data ?? []).filter((e) => e.nextOn && e.nextOn <= until);
+  if (!near.length) return null;
+  return (
+    <Section title={t("Events in the next 7 days")} actions={<Link to="/calendar">{t("Calendar")}</Link>}>
+      <div className="list">
+        {near.map((e) => (
+          <Link className="plainlink" key={e.id} to={`/events?open=${e.id}`}>
+            <span><b>{e.title}</b>{(e.who || e.place) && <><br /><span className="muted">{[e.who, e.place].filter(Boolean).join(" · ")}</span></>}</span>
+            <span className="right">{when(e, e.nextOn!)}<br /><span className="muted small">{soon(e.nextOn!)}</span></span>
+          </Link>
+        ))}
+      </div>
+    </Section>
+  );
 }
 
 /** The next payments, overdue ones first. */

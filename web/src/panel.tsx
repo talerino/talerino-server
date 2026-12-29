@@ -114,7 +114,7 @@ function SidePanel({ onClose, children }: { onClose: () => void; children: React
 }
 
 export function PanelHead({ title, onClose }: { title: ReactNode; onClose: () => void }) {
-  return <div className="head"><h3>{title}</h3><button type="button" className="icon" aria-label={t("Close")} onClick={onClose}><Icon name="close" size={18} /></button></div>;
+  return <div className="head one"><h3>{title}</h3><button type="button" className="icon" aria-label={t("Close")} onClick={onClose}><Icon name="close" size={18} /></button></div>;
 }
 
 /** Details in the panel that are no form of their own. */

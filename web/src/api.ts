@@ -222,7 +222,7 @@ export interface Backup {
   runs: { at: string; bytes: number | null; error: BackupError | null }[];
 }
 export type BackupError = "folder" | "space" | "network" | "checksum" | "server" | "other";
-export type RecordLink = "account" | "entry" | "planned" | "item" | "project" | "project-line" | "offer";
+export type RecordLink = "account" | "entry" | "planned" | "item" | "project" | "project-line" | "offer" | "event";
 export interface DocumentLink { id: string; kind: RecordLink; recordId: string; name: string; /** Of a project, its line or an offer. */ projectId: string | null; on: string | null }
 /** A file with what is known about it; the version shown is its newest. */
 export interface Doc extends Home {
@@ -247,6 +247,16 @@ export interface DocStatus { maxFileBytes: number; quotaBytes: number; usedBytes
 export type ForecastKind = "income" | "expense" | "saving";
 /** A period split into parts of whole months, with an amount per part and row. */
 /** What something costs, whoever paid. It holds no money. */
+export interface EventRow extends Home {
+  id: string; title: string; startsOn: string; /** HH:mm; null: the whole day. */ startsAt: string | null; endsOn: string; endsAt: string | null;
+  intervalUnit: "day" | "week" | "month" | "year" | null; intervalCount: number; repeatUntil: string | null; place: string | null; who: string | null; note: string | null;
+  projectId: string | null; /** Null with an id: it isn't mine to see. */ projectName: string | null; itemId: string | null; itemName: string | null;
+  plannedId: string | null; expectedMinor: number | null; currency: string | null; canEdit: boolean; canDelete: boolean;
+  /** The next date that isn't over, done or left out; the last one that was; and the last one marked as done. */
+  nextOn: string | null; lastOn: string | null; doneOn: string | null;
+}
+export interface EventPayment { entryId: string; occurredOn: string; minor: number; currency: string; paidBy: string; mine: boolean; contact: string | null; category: string | null; detailsHidden: boolean }
+export interface EventDetail { event: EventRow; marks: { on: string; state: "done" | "skipped" }[]; spending: EventPayment[]; totals: { currency: string; minor: number }[] }
 export interface CostCentre extends Home {
   id: string; name: string; note: string | null; currency: string; archived: boolean; canEdit: boolean; canDelete: boolean; /** Up to today; the year is this month and the 11 before. */ monthMinor: number; previousMinor: number; yearMinor: number;
 }

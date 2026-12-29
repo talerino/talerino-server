@@ -17,8 +17,8 @@ import { dueBetween, in30Days, inAYear, overdue, repeats, sumDue } from "../plan
 import { Empty, Field, Loading, Section, ShareSelect, useAction, useDefaults, useHomeName } from "../ui";
 import { t, tx } from "../t";
 
-const keys = [["planned"]];
-const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"], ["projects"]];
+const keys = [["planned"], ["events"], ["calendar"]];
+const paidKeys = [...keys, ["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["item"], ["items"], ["projects"], ["events"], ["calendar"]];
 
 /** What is due and what is expected: bills, repeating costs, one-off plans and loan instalments. */
 export function Planned() {

@@ -30,13 +30,13 @@ public sealed record EntryDto(Guid Id, string Kind, DateOnly OccurredOn, long? A
     long? ToAmountMinor, bool Refund, bool LoanPart, DateTime? ChangedAt);
 /// <param name="ToAmountMinor">Transfers between currencies: what arrived, in the other account's currency.</param>
 /// <param name="Refund">Income only: money that came back, which lowers the spending instead of counting as income.</param>
-/// <param name="CostCentres">What it was for, and Project: where it belongs. Saved with the entry or not at all.</param>
+/// <param name="CostCentres">What it was for, Project: where it belongs, and Event. Saved with the entry or not at all.</param>
 /// <param name="Instalments">An expense on a card that offers it: in how many instalments AmountMinor is paid. OccurredOn is the day of the first.</param>
 /// <param name="Id">Chosen by the app, so that sending the same entry again after a lost connection doesn't save it twice.</param>
 public sealed record NewEntry(Guid AccountId, string Kind, DateOnly OccurredOn, long AmountMinor, string? Currency,
     Guid? ToAccountId, string? Visibility, Guid[]? Viewers, Guid? CategoryId, string? Payee, string? Note,
     string[]? Tags, Guid? CardId, Guid? Id = null, long? ToAmountMinor = null, bool Refund = false,
-    CostPart[]? CostCentres = null, EntryProjectBody? Project = null, int? Instalments = null);
+    CostPart[]? CostCentres = null, EntryProjectBody? Project = null, int? Instalments = null, EntryEventBody? Event = null);
 
 public static class Endpoints
 {
@@ -45,6 +45,7 @@ public static class Endpoints
         app.MapInventoryEndpoints();
         app.MapPlannedEndpoints();
         app.MapCalendarEndpoints();
+        app.MapEventEndpoints();
         app.MapPluginEndpoints();
         app.MapSourceEndpoints();
         app.MapPluginPages();
@@ -362,7 +363,7 @@ public static class Endpoints
             saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
             saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
             var same = await saved.ExecuteScalarAsync();
-            if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project);
+            if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project, body.Event);
             return same switch
             {
                 true => Results.Ok(new { id = body.Id }),
@@ -403,16 +404,17 @@ public static class Endpoints
             await v.ExecuteNonQueryAsync();
         }
 
-        await BelongsAsync(conn, tx, entryId, body.CostCentres, body.Project);
+        await BelongsAsync(conn, tx, entryId, body.CostCentres, body.Project, body.Event);
         await Audit.WriteAsync(conn, tx, "user", me.ToString(), "entry.create", entryId.ToString());
         return Results.Created($"/api/entries/{entryId}", new { id = entryId });
     }
 
     /// <summary>What an entry was for and the project it belongs to, in the transaction that saves the entry. Null: not said, so it stays as it is.</summary>
-    internal static async Task BelongsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, CostPart[]? parts, EntryProjectBody? project)
+    internal static async Task BelongsAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid entry, CostPart[]? parts, EntryProjectBody? project, EntryEventBody? @event)
     {
         if (parts is not null) await CostCentreEndpoints.SetPartsAsync(c, t, entry, parts);
         if (project is not null) await ProjectEndpoints.AssignAsync(c, t, entry, project);
+        if (@event is not null) await EventEndpoints.AssignAsync(c, t, entry, @event);
     }
 
     /// <summary>Turns database refusals into HTTP answers. Row-level security refusals become 403.</summary>

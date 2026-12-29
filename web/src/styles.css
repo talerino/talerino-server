@@ -73,6 +73,8 @@ button.avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius:
 .page { padding: 24px 28px 60px; display: flex; flex-direction: column; gap: 24px; }
 .page.narrow { max-width: 760px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+.head.one { flex-wrap: nowrap; align-items: flex-start; }
+.head.one h3 { min-width: 0; overflow-wrap: anywhere; }
 .head > h1 { flex: 1 1 200px; }
 .head > .row .btn { width: auto; }
 .head b { display: inline-flex; align-items: center; gap: 8px; }
@@ -515,6 +517,7 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 
 /* Calendar */
 .caldot, .caldates .dot { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
+.events { --dot: #0f7c86; --tint: #e3f3f4; }
 .payments { --dot: var(--green); --tint: var(--green-soft); }
 .documents { --dot: #2f5fb3; --tint: #e9effa; }
 .warranties { --dot: #7a4fb0; --tint: #f1ebf9; }
@@ -531,6 +534,7 @@ dialog.viewer h3 { overflow-wrap: anywhere; }
 .calday .no { align-self: flex-start; min-width: 24px; height: 24px; line-height: 24px; text-align: center; font-size: 13px; border-radius: 12px; }
 .today .calday .no { background: var(--green); color: var(--white); font-weight: 600; }
 .calitem { font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 4px; background: var(--tint); border-left: 3px solid var(--dot); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calitem.done { text-decoration: line-through; color: var(--muted); }
 .caldays section { margin-bottom: 18px; }
 .caldays h2 { font-size: 15px; margin: 0 0 4px; }
 .caldays h2::first-letter { text-transform: uppercase; }
@@ -632,3 +636,8 @@ select.fit, .combo.fit { width: auto; }
 .proposals h3 { margin: 0; }
 .proposals p { margin: 0; }
 .proposals .row > span { overflow-wrap: anywhere; min-width: 0; }
+
+/* What is known about one thing, in a panel: a label over each value. */
+.facts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px 16px; margin: 0; }
+.facts-list dd { margin: 0; overflow-wrap: anywhere; }
+.prewrap { white-space: pre-wrap; }

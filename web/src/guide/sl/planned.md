@@ -24,7 +24,3 @@ Ko plačate v banki, izberite **Plačaj** in **Označi kot plačano**. Odhodek s
 3. {app} prikaže celoten načrt z obrestmi in glavnico za vsak mesec.
 
 Pri možnosti **Dodatno odplačilo** izbirate med krajšo dobo in nižjim obrokom.
-
-## Koledar
-
-**Koledar** zbere vse datume: plačila, pogodbe, garancije, hrano. **Dodaj v koledar telefona** vam da skrivni naslov za Google, Apple ali Microsoft. Kdor ima ta naslov, lahko bere datume, zato ga ne posredujte naprej.

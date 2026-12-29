@@ -1,5 +1,6 @@
 import { Choose } from "../Choose";
 import { Attached } from "../documents";
+import { EventSelect } from "../events";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -216,7 +217,7 @@ export function Ledger() {
   );
 }
 
-const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"], ["cost-centres"], ["entry-costs"],
+const entryKeys = [["entries"], ["accounts"], ["recent"], ["networth"], ["cashflow"], ["payees", "names"], ["projects"], ["entry-project"], ["cost-centres"], ["entry-costs"], ["events"], ["entry-event"],
   // An entry takes its receipt and stock with it, and counts for the assets it is attached to.
   ["stock"], ["expiring"], ["products"], ["waste"], ["items"], ["item"], ["loan"], ["planned"]];
 
@@ -244,6 +245,8 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.get<Me>("/api/me") });
   const inCosts = useQuery({ queryKey: ["entry-costs", entry.id], queryFn: () => api.get<CostPart[]>(`/api/entries/${entry.id}/cost-centres`), enabled: entry.kind !== "transfer" && entry.createdBy === me.data?.id });
   const [costs, setCosts] = useState<Costs | null>(null);
+  const ofEvent = useQuery({ queryKey: ["entry-event", entry.id], queryFn: () => api.get<{ eventId: string | null }>(`/api/entries/${entry.id}/event`), enabled: entry.kind !== "transfer" && entry.createdBy === me.data?.id });
+  const [event, setEvent] = useState<{ eventId: string | null } | null>(null);
   // What was on the screen when the form opened. The list is asked for again now and then, and must not make an old form look new.
   const [changedAt] = useState(entry.changedAt);
   const qc = useQueryClient();
@@ -259,7 +262,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
       const parts = costs && readCosts(costs, minor);
       if (typeof parts === "string") return setFormError(parts);
       setFormError("");
-      save.mutate({ costCentres: parts, project, changedAt, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund },
+      save.mutate({ costCentres: parts, project, event, changedAt, occurredOn: on, amountMinor: minor, toAmountMinor, visibility, categoryId: categoryId || null, payee: payee || null, note: note || null, refund },
         { onSuccess: onClose, onError: (e) => { if (e instanceof ApiError && e.status === 409) void Promise.all(entryKeys.map((queryKey) => qc.invalidateQueries({ queryKey }))); } });
     }}>
       {entry.details?.instalmentNo && <p className="muted small">{t("Instalment {0} of {1}", entry.details.instalmentNo, entry.details.instalmentOf)}. {t("The amount and date change only for this instalment. All other changes apply to every instalment of this purchase.")}</p>}
@@ -279,6 +282,7 @@ function EditEntry({ entry, accounts, categories, onClose }: { entry: Entry; acc
         {entry.kind === "income" && <Refund value={refund} onChange={(r) => { setRefund(r); setCategoryId(""); }} />}
         {inProject.data && <ProjectSelect value={project ?? inProject.data} onChange={setProject} currency={entry.currency} />}
         {inCosts.data && <CostSelect value={costs ?? costsOf(inCosts.data)} onChange={setCosts} currency={entry.currency} totalMinor={parseMoney(amount)} />}
+        {ofEvent.data && <EventSelect value={(event ?? ofEvent.data).eventId} onChange={(eventId) => setEvent({ eventId })} />}
         <Field label={t("Note")} wide><input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <Field label={t("Visibility of details")}>
           <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
@@ -327,6 +331,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
   const ofKind = kind === "income" && !refund ? "income" : "expense"; // a refund belongs to what was bought
   const [project, setProject] = useState<ProjectChoice>(noProject);
   const [costs, setCosts] = useState<Costs>(noCosts);
+  const [eventId, setEventId] = useState<string | null>(null);
   const [count, setCount] = useState(1);
   const instalments = kind === "expense" && account.instalments ? count : 1;
   const [formError, setFormError] = useState("");
@@ -353,7 +358,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
     setFormError("");
     save.mutate(
       {
-        costCentres: parts, project: kind === "transfer" ? null : project, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
+        costCentres: parts, project: kind === "transfer" ? null : project, event: kind !== "transfer" && eventId ? { eventId } : null, id, accountId: account.id, kind, occurredOn: on, amountMinor: minor, toAmountMinor, visibility,
         toAccountId: kind === "transfer" ? toAccount : null,
         categoryId: kind !== "transfer" && categoryId ? categoryId : null,
         payee: payee || null, note: note || null, refund, instalments: instalments > 1 ? instalments : null,
@@ -417,6 +422,7 @@ function AddEntry({ first, writable, accounts, categories, onAdded, onClose }: {
         {kind === "income" && <Refund value={back} onChange={(r) => { setBack(r); setCategoryId(""); }} />}
         {kind !== "transfer" && <ProjectSelect value={project} onChange={setProject} currency={account.currency} />}
         {kind !== "transfer" && <CostSelect value={costs} onChange={setCosts} currency={account.currency} totalMinor={parseMoney(amount)} />}
+        {kind !== "transfer" && <EventSelect value={eventId} onChange={setEventId} />}
         {other && <Field label={t("Amount received in {0}", other)}><input inputMode="decimal" value={arrived ?? suggested} onChange={(e) => setArrived(e.target.value)} placeholder="0,00" required /></Field>}
         {other && (
           <p className="muted small wide">
