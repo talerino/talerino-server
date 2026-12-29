@@ -11,13 +11,13 @@ namespace Ctrack.Tests;
 public sealed class DemoTests
 {
     /// <summary>With the real sessions, as SignInTests does it, not the test's own way to sign in.</summary>
-    private sealed class DemoServer(TestDatabase db, string? minutes = "120") : WebApplicationFactory<CsrfHeaderMiddleware>
+    private sealed class DemoServer(TestDatabase db, string? minutes = "120", Dictionary<string, string?>? settings = null) : WebApplicationFactory<CsrfHeaderMiddleware>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:App"] = db.ConnectionString("ctrack_app"), ["Demo:Minutes"] = minutes,
-                ["Files:Path"] = Path.Combine(Path.GetTempPath(), db.Name), ["Files:KeepFreeMegabytes"] = "0", ["Files:Key"] = Convert.ToBase64String(new byte[32]) }));
+                ["Files:Path"] = Path.Combine(Path.GetTempPath(), db.Name), ["Files:KeepFreeMegabytes"] = "0", ["Files:Key"] = Convert.ToBase64String(new byte[32]) }).AddInMemoryCollection(settings ?? []));
         }
 
         public HttpClient Visitor()
@@ -86,6 +86,63 @@ public sealed class DemoTests
     }
 
     [Fact]
+    public async Task One_visitor_cannot_fill_the_server()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var server = new DemoServer(await TestDatabase.CreateAsync(), settings: new() { ["RateLimit:RequestsPerMinute"] = "100000" });
+        var (one, two) = (server.Visitor(), server.Visitor());
+        foreach (var who in new[] { one, two }) await who.PostAsJsonAsync("/auth/demo", new { language = "en" });
+        Task<HttpResponseMessage> Write(HttpClient who, string note) => who.PostAsJsonAsync("/api/shopping-lists", new { name = "", note });
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await one.PostAsync("/api/shopping-lists", new StringContent(new string('x', DemoMiddleware.MostBytes + 1)))).StatusCode);
+        // Refused ones count too: they are work as well.
+        await Parallel.ForAsync(0, DemoMiddleware.MostChanges, new ParallelOptions { MaxDegreeOfParallelism = 8 }, async (_, _) => Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Write(one, "")).StatusCode));
+        var refused = await Write(one, "");
+        Assert.Equal((HttpStatusCode.TooManyRequests, DemoMiddleware.Enough), (refused.StatusCode, await refused.Content.ReadAsStringAsync()));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Write(two, "")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await one.GetAsync("/api/accounts")).StatusCode); // looking goes on
+        Assert.True((await one.PostAsync("/api/logout", null)).IsSuccessStatusCode);
+    }
+
+    /// <summary>0060: entries are found by the accounts one may see, asked for once, and must be the same as when each entry was asked about.</summary>
+    [Fact]
+    public async Task The_faster_check_shows_the_same_entries()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        await using var server = new DemoServer(db);
+        foreach (var language in new[] { "en", "sl" }) await server.Visitor().PostAsJsonAsync("/auth/demo", new { language });
+        var super = db.ConnectionString("super");
+        // Every role on every kind of account: people of one household on accounts of the other, directly and through a community.
+        await Q.Exec(super, null, """
+            insert into app.account_members (account_id, user_id, role) select a.id, u.id, (array['manager', 'contributor', 'viewer'])[1 + (row_number() over ())::int % 3]
+              from app.accounts a cross join app.users u where hashtext(a.id::text || u.id::text) % 3 = 0 on conflict do nothing;
+            insert into app.community_members (community_id, user_id, role) select c.id, u.id, 'viewer' from app.communities c cross join app.users u where hashtext(c.id::text || u.id::text) % 2 = 0 on conflict do nothing;
+            """);
+        var app = db.ConnectionString("ctrack_app");
+        var seen = 0L;
+        for (var n = 0; n < 4; n++)
+        {
+            var user = await Q.Scalar<Guid>(super, null, $"select id from app.users order by id offset {n} limit 1");
+            // As the owner of the tables, whom row-level security doesn't hide anything from, but asking as that person.
+            var old = await Q.Scalar<string>(super, user, "select coalesce(string_agg(id::text, ',' order by id), '') from app.entries where app.member_role(account_id) is not null or (to_account_id is not null and app.member_role(to_account_id) is not null)");
+            Assert.Equal(old, await Q.Scalar<string>(app, user, "select coalesce(string_agg(id::text, ',' order by id), '') from app.entries"));
+            seen += old.Length;
+        }
+        Assert.NotEqual(0, seen);
+        Assert.Equal(0, await Q.Scalar<long>(app, null, "select count(*) from app.entries"));
+        Assert.Equal(0, await Q.Scalar<long>(app, Guid.NewGuid(), "select count(*) from app.entries"));
+    }
+
+    [Theory]
+    [InlineData("mailto:ana@example.com", "mailto:ana@example.com")]
+    [InlineData(" https://example.com/contact ", "https://example.com/contact")]
+    [InlineData("http://example.com/", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("example.com", null)]
+    [InlineData("", null)]
+    public void Only_addresses_become_links(string text, string? link) => Assert.Equal(link, SignInEndpoints.Link(text, Uri.UriSchemeMailto));
+
+    [Fact]
     public async Task Off_unless_set_and_refused_where_people_have_accounts()
     {
         if (TestDatabase.SuperConnectionString is null) return;
@@ -117,6 +174,9 @@ public sealed class DemoTests
     [InlineData("POST", "/api/calendar/feed", true)]
     [InlineData("POST", "/api/sign-in/password", true)]
     [InlineData("POST", "/auth/local/link/accept", true)]
+    [InlineData("POST", "/api/import/bank", true)]
+    [InlineData("POST", "/api/import/entries/save", true)]
+    [InlineData("POST", "/api/export/entries", false)]
     [InlineData("GET", "/api/documents", false)]
     [InlineData("POST", "/auth/demo", false)]
     [InlineData("POST", "/api/communities", false)]

@@ -36,6 +36,9 @@ public static class SignInEndpoints
     private const string OtherKey = "Passwords cannot be verified because the encryption key on the server has changed. Your password is not affected. Contact the server administrator.";
     private const string Busy = "The server is busy. Try again shortly.";
 
+    /// <summary>What the person who runs the server has set as an address people can open. Anything else is left out: it would be a link in everybody's page.</summary>
+    public static string? Link(string? text, string? also = null) => Uri.TryCreate(text?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == also) ? u.AbsoluteUri : null;
+
     public static void MapSignInEndpoints(this WebApplication app)
     {
         // What the sign-in page shows.
@@ -45,6 +48,7 @@ public static class SignInEndpoints
             password = methods.Local?.Name,
             dev = LedgerExtras.DevSignInEnabled(config, env),
             demoMinutes = Demo.Minutes(config),
+            links = new { contact = Link(config["Links:Contact"], Uri.UriSchemeMailto), privacy = Link(config["Links:Privacy"]) },
         }));
 
         // How the app looks before anybody has signed in. Without a database the app shows English.

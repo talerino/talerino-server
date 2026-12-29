@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Faster pages, above all on a server with many people: whose entries one may see is now asked once for each page instead of once for each entry.
+- The sign-in page can link to a privacy notice and to whoever runs the server (`CTRACK_PRIVACY_URL`, `CTRACK_CONTACT`). Search engines are asked not to list a Talerino server.
+- Demo server: files can't be imported, one visitor can only make so many changes, and many visitors at once wait for their turn.
 - Overview: it is made of cards now. Select *Customize* to add, remove and rearrange them; everyone has their own. New cards: the current forecast, projects, documents that end soon and purchase lists.
 - Cash flow: a graph of your available money over 6, 12 or 24 months on the overview, above income and expenses per month. A forecast shows the planned and the actual surplus as a graph.
 - Notifications on phones and computers: before an event, and one message in the morning with payments, documents, warranties and food that are due. Turn them on under Settings, *Notifications*, on each device. A message only says how many items there are, unless you allow names and amounts.
