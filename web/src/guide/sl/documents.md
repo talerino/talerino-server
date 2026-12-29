@@ -8,6 +8,10 @@ Izberite **Dodaj datoteke** med dokumenti ali **Dodaj datoteko** tam, kjer ste: 
 
 Datoteke so na vašem strežniku shranjene šifrirano.
 
+## Oznake
+
+Odprite dokument in v polje **Oznake** vnesite eno ali več oznak, na primer »avto« ali »davki«. {app} predlaga oznake, ki jih že uporabljate. Če na seznamu izberete oznako, se prikažejo samo dokumenti s to oznako.
+
 ## Znova jo najdite
 
 Iskanje pregleda naslov, oznake in besedilo v datotekah PDF.

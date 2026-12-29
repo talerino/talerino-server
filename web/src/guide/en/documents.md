@@ -8,6 +8,10 @@ Select **Add files** under **Documents**, or **Add file** on an account, an asse
 
 Files are stored encrypted on your server.
 
+## Tags
+
+Open a document and enter one or more **Tags**, such as "car" or "taxes". {app} suggests the tags you already use. Select a tag in the list to show only the documents that have it.
+
 ## Search
 
 The search covers titles, tags and the text of PDF files.

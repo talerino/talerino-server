@@ -893,7 +893,6 @@
  "Insurance company": "Zavarovalnica",
  "Valid from": "Velja od",
  "Notice, days before the end": "Odpovedni rok, dni pred koncem",
- "Tags, separated by commas": "Oznake, ločene z vejicami",
  "Note": "Opomba",
  "Attach to": "Poveži z",
  "Expenses": "Odhodki",
@@ -2293,5 +2292,13 @@
  "Only an expense can be paid in instalments": "Na obroke je mogoče plačati samo odhodek",
  "Choose between 2 and 60 instalments": "Izberite od 2 do 60 obrokov",
  "This account does not offer payment in instalments": "Ta račun ne omogoča plačila na obroke",
- "The fee cannot be negative": "Strošek ne sme biti negativen"
+ "The fee cannot be negative": "Strošek ne sme biti negativen",
+ "Tags": "Oznake",
+ "Tag": "Oznaka",
+ "Remove tag {0}": "Odstrani oznako {0}",
+ "Tags in use": "Oznake v uporabi",
+ "Add a tag": "Dodajte oznako",
+ "Press Enter to add “{0}”.": "Za dodajanje oznake »{0}« pritisnite Enter.",
+ "Show documents with the tag {0}": "Prikaži dokumente z oznako {0}",
+ "Up to {0} tags": "Največ {0} oznak"
 }

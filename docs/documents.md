@@ -16,6 +16,7 @@ Two things must be true before anyone can add a file; the app says which one is 
 ## How it works
 
 - `documents`: title, type, other party, note, tags, valid from and until, days of notice. Homes and sharing like every shared record (sharing.md).
+  Tags are free words; the app suggests the ones in use and keeps their spelling (web/src/TagInput.tsx), so there is no table of them.
 - `document_versions`: one row per stored file, never changed. A new file is a new version; older ones stay readable.
 - `document_links`: attaches a document to accounts, entries, planned costs, assets, projects, and lines and offers of a project (0031). A link is visible only to someone who may see both sides; for an entry that means its details, for a line or an offer the project. What the document is about can be deleted; the document stays.
 - **Bin**: deleting moves a document to the bin, visible only to its owner (or the community's owner and admins). After 30 days it is deleted.

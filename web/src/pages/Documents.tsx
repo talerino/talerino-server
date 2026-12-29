@@ -12,6 +12,7 @@ import { PageHead, PanelCard, PanelForm, Split } from "../panel";
 import { canPreview, isPage, OpenFile, Preview } from "../Preview";
 import { Empty, ErrorText, Field, Loading, ShareSelect, useAction, useCommunities, useDefaults, useHomeName } from "../ui";
 import { t, tx } from "../t";
+import { maxTags, TagInput, withTags } from "../TagInput";
 
 type View = "all" | "expiring" | "receipts" | "bin";
 const heads: Record<View, string> = { all: t("Documents"), expiring: t("Expiring documents"), receipts: t("Receipts"), bin: t("Bin") };
@@ -35,6 +36,7 @@ export function Documents({ view }: { view: View }) {
   const [over, setOver] = useState(false);
   const whose = params.get("whose") ?? "";
   const about = params.get("about") ?? "";
+  const tag = params.get("tag") ?? "";
   const open = params.get("open");
   const set = (key: string, value: string | null) => setParams((p) => { if (value) p.set(key, value); else p.delete(key); return p; }, { replace: true });
   // New documents go where the filter looks, or to the user's default.
@@ -51,19 +53,22 @@ export function Documents({ view }: { view: View }) {
   const { inside, complete } = useInside(text, view !== "bin");
   useIndex(every, status.data?.closed === null);
   const types = useMemo(() => [...new Set(all.map((d) => d.type).filter((t): t is string => !!t))].sort((a, b) => a.localeCompare(b)), [all]);
+  // Of every document, so that receipts and contracts use the same ones.
+  const tagsInUse = useMemo(() => [...new Set(every.flatMap((d) => d.tags))].sort((a, b) => a.localeCompare(b)), [every]);
+  const tagsHere = useMemo(() => tagsInUse.filter((x) => all.some((d) => d.tags.includes(x))), [tagsInUse, all]);
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (d: Doc) => inside.has(d.id) || words.every((w) => [d.title, d.type, d.party, d.note, d.fileName, ...d.tags, ...d.links.map((l) => l.name)].some((x) => x?.toLowerCase().includes(w)));
   const alsoReceipts = view === "all" && words.length > 0 ? every.filter((d) => d.source === "receipt" && matches(d)).length : 0;
   const shown = all
     .filter((d) => (view !== "expiring" || d.validUntil !== null)
-      && (!type || d.type === type) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
+      && (!type || d.type === type) && (!tag || d.tags.includes(tag)) && (!whose || (whose === "me" ? !d.communityId : d.communityId === whose))
       && (!about || (about === "none" ? d.links.length === 0 : d.links.some((l) => subject(l.kind) === about)))
       && matches(d))
     .sort((a, b) => (view === "expiring" ? (a.actBy ?? "").localeCompare(b.actBy ?? "") : 0));
-  const filtered = !!(text || type || whose || about);
+  const filtered = !!(text || type || tag || whose || about);
   const selected = every.find((d) => d.id === open);
   const close = () => set("open", null);
-  const { shown: page, pages } = usePages(shown, [view, text, type, whose, about].join("|"));
+  const { shown: page, pages } = usePages(shown, [view, text, type, tag, whose, about].join("|"));
   const canAdd = view === "all" && status.data?.closed === null;
 
   return (
@@ -74,7 +79,7 @@ export function Documents({ view }: { view: View }) {
           <AddFiles label={upload.sending || t("Add files")} primary disabled={!!upload.sending} onFiles={(f) => void add(f)} />
         </>}
       </PageHead>
-      <Split id={selected?.id ?? ""} onClose={close} panel={selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={close} /> : <DocumentPanel key={selected.id} doc={selected} types={types} onClose={close} />)}>
+      <Split id={selected?.id ?? ""} onClose={close} panel={selected && (view === "bin" ? <Binned key={selected.id} doc={selected} onClose={close} /> : <DocumentPanel key={selected.id} doc={selected} types={types} knownTags={tagsInUse} onClose={close} />)}>
       {view === "all" && status.data?.closed && <p className="empty">{closedText[status.data.closed]}</p>}
       {view === "receipts" && <p className="muted">{t("Receipt photos you have selected to keep. They are not included in the main list, but a search there indicates matching receipts.")}</p>}
       {view === "bin" && <p className="muted">{t("Deleted documents are kept here for 30 days and are then permanently deleted.")}</p>}
@@ -83,6 +88,7 @@ export function Documents({ view }: { view: View }) {
       <div className="fields" role="search">
         <Field label={t("Search")} wide><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("Title, other party, tag, or words in the file")} /></Field>
         {types.length > 0 && <Field label={t("Type")}><Choose value={type} onChange={(e) => setType(e.target.value)}><option value="">{t("All")}</option>{types.map((t) => <option key={t}>{t}</option>)}</Choose></Field>}
+        {(tagsHere.length > 0 || tag) && <Field label={t("Tag")}><Choose value={tag} onChange={(e) => set("tag", e.target.value)}><option value="">{t("All")}</option>{[...new Set([...tagsHere, ...(tag ? [tag] : [])])].map((x) => <option key={x}>{x}</option>)}</Choose></Field>}
         {!!communities.data?.length && (
           <Field label={t("Belongs to")}><Choose value={whose} onChange={(e) => set("whose", e.target.value)}><option value="">{t("Everyone")}</option><option value="me">{t("Only me")}</option>{communities.data.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Choose></Field>
         )}
@@ -101,7 +107,7 @@ export function Documents({ view }: { view: View }) {
                     const now = standing(d);
                     return (
                       <tr key={d.id} className={open === d.id ? "selected" : undefined}>
-                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{inside.get(d.id) && <div className="muted small">{inside.get(d.id)}</div>}{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="muted small">{d.tags.join(", ")}</div>}</td>
+                        <td><button type="button" className="linklike" onClick={() => set("open", d.id)}><b>{d.title}</b></button>{inside.get(d.id) && <div className="muted small">{inside.get(d.id)}</div>}{d.party && <div className="muted small">{d.party}</div>}{d.tags.length > 0 && <div className="row tight">{d.tags.map((x) => <button key={x} type="button" className="chip" aria-label={t("Show documents with the tag {0}", x)} onClick={() => set("tag", x)}>{x}</button>)}</div>}</td>
                         <td className="hide-sm muted">{d.type ?? "—"}</td>
                         <td className="hide-sm muted">{home(d)}</td>
                         <td className="hide-sm muted">{d.links.map((l) => l.name).join(", ") || "—"}</td>
@@ -179,7 +185,7 @@ function Binned({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   );
 }
 
-function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onClose: () => void }) {
+function DocumentPanel({ doc, types, knownTags, onClose }: { doc: Doc; types: string[]; knownTags: string[]; onClose: () => void }) {
   const detail = useQuery({ queryKey: ["documents", "one", doc.id], queryFn: () => api.get<{ versions: DocVersion[] }>(`/api/documents/${doc.id}`) });
   const status = useDocStatus();
   const [title, setTitle] = useState(doc.title);
@@ -188,7 +194,8 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
   const [from, setFrom] = useState(doc.validFrom ?? "");
   const [until, setUntil] = useState(doc.validUntil ?? "");
   const [notice, setNotice] = useState(doc.noticeDays?.toString() ?? "");
-  const [tags, setTags] = useState(doc.tags.join(", "));
+  const [tags, setTags] = useState(doc.tags);
+  const [tag, setTag] = useState(""); // typed, not added yet
   const [note, setNote] = useState(doc.note ?? "");
   const [community, setCommunity] = useState(startHome(doc, null));
   const [wrong, setWrong] = useState("");
@@ -233,8 +240,10 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
       const noticeDays = notice.trim() ? Number(notice) : null;
       if (noticeDays !== null && !(Number.isInteger(noticeDays) && noticeDays >= 0 && noticeDays <= 3650)) return setWrong(t("Enter the notice period in days, e.g. 30"));
       if (from && until && until < from) return setWrong(t("The end is before the start"));
+      const allTags = withTags(tags, tag, knownTags);
+      if (allTags.length > maxTags) return setWrong(t("Up to {0} tags", maxTags));
       setWrong("");
-      save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: tags.split(","), validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
+      save.mutate({ title, type: type || null, party: party || null, note: note || null, tags: allTags, validFrom: from || null, validUntil: until || null, noticeDays }, { onSuccess: onClose });
     }}>
       {canPreview(doc.contentType) && <Preview file={file} brief />}
       <div className="row">
@@ -252,7 +261,7 @@ function DocumentPanel({ doc, types, onClose }: { doc: Doc; types: string[]; onC
           <Field label={t("Valid from")}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label={t("Valid until")}><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>
           {until && <Field label={t("Notice, days before the end")}><input inputMode="numeric" value={notice} onChange={(e) => setNotice(e.target.value)} placeholder={t("None")} /></Field>}
-          <Field label={t("Tags, separated by commas")} wide><input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
+          <Field label={t("Tags")} wide><TagInput tags={tags} onChange={setTags} typed={tag} onType={setTag} known={knownTags} /></Field>
           <ShareSelect value={community} onChange={setCommunity} record={doc} />
           <Field label={t("Note")} wide><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={5000} /></Field>
         </div>
