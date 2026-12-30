@@ -55,13 +55,13 @@ public sealed class FakeEnableBanking : HttpMessageHandler
                 Session++;
                 return Json(new { session_id = $"s{Session}", access = new { valid_until = DateTimeOffset.UtcNow.AddDays(180) }, accounts = new[]
                 {
-                    new { uid = $"u{Session}a", identification_hash = "hash-a", account_id = new { iban = "SI56000000000001234" }, name = "Everyday", currency = "EUR" },
-                    new { uid = $"u{Session}b", identification_hash = "hash-b", account_id = new { iban = "SI56000000000009876" }, name = "Dollars", currency = "USD" },
+                    new { uid = $"account-uid-{Session}a", identification_hash = "hash-a", account_id = new { iban = "SI56000000000001234" }, name = "Everyday", currency = "EUR" },
+                    new { uid = $"account-uid-{Session}b", identification_hash = "hash-b", account_id = new { iban = "SI56000000000009876" }, name = "Dollars", currency = "USD" },
                 } });
             case var p when request.Method == HttpMethod.Delete && p.StartsWith("/sessions/"): return Json(new { message = "OK" });
-            case var p when p.StartsWith($"/accounts/u{Session}a/balances"):
+            case var p when p.StartsWith($"/accounts/account-uid-{Session}a/balances"):
                 return Json(new { balances = Balances.Select(b => new { balance_type = b, balance_amount = new { amount = b is "CLBD" or "ITBD" ? Balance : "1.00", currency = "EUR" }, reference_date = b == "CLBD" ? BalanceOn : null }) });
-            case var p when p.StartsWith($"/accounts/u{Session}a/transactions"):
+            case var p when p.StartsWith($"/accounts/account-uid-{Session}a/transactions"):
                 // Two pages, the first of them empty.
                 return p.Contains("continuation_key=next") ? Json(new { transactions = Lines, continuation_key = (string?)null }) : Json(new { transactions = Array.Empty<object>(), continuation_key = "next" });
             default: return Json(new { error = "ACCOUNT_DOES_NOT_EXIST" }, HttpStatusCode.NotFound);
@@ -212,7 +212,7 @@ public sealed class BankPluginTests
 
         var pages = JsonSerializer.Serialize(await host.PageAsync(fresh), Wire.Json) + JsonSerializer.Serialize(await host.PageAsync(at), Wire.Json);
         Assert.Contains("BEGIN CERTIFICATE", pages);
-        foreach (var hidden in new[] { "PRIVATE", "privateKey", "SI56000000000001234", "u1a", "\"s1\"" }) Assert.DoesNotContain(hidden, pages);
+        foreach (var hidden in new[] { "PRIVATE", "privateKey", "SI56000000000001234", "account-uid-", "\"s1\"" }) Assert.DoesNotContain(hidden, pages);
         var log = host.Log.ToString();
         foreach (var hidden in new[] { "Secret Shop", "12.50", "Ana Novak", Convert.ToBase64String(at.Part), "good", host.Bank.State, "hash-a" }) Assert.DoesNotContain(hidden, log);
         // Nothing asked for a payment, and nothing went anywhere else (FakeEnableBanking checks the host).

@@ -41,7 +41,7 @@ All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 
 Every action is pinned to a commit, with its version in a comment; Dependabot raises both. Secrets belong only into steps of a job that runs no package of others.
 
-Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Take patch and minor updates; hold major versions (.NET 11, Npgsql 11, OpenCvSharp 5) for a deliberate upgrade. The three OpenCvSharp packages must have the same version.
+Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub Actions and Docker base images. Patch and minor updates come in one pull request for each kind, a new major version in its own. Major versions of .NET, Npgsql, xunit, Avalonia and OpenCvSharp are not offered (`ignore` in dependabot.yml): they are a deliberate upgrade, in which the SDK (`global.json`), the base images and the packages change together. `docker/login-action` only runs in a release, so CI can't try a new one. The three OpenCvSharp packages must have the same version.
 
 ## Dependency security
 
