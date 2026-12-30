@@ -61,7 +61,8 @@ fi
 # ---------- the files of one version ----------
 image=ghcr.io/talerino/ctrack-setup:${TALERINO_VERSION:-latest}
 say "Fetching Talerino"
-if ! said=$(docker pull -q "$image" 2>&1); then
+# Twice, because ghcr.io now and then refuses what it gives out a moment later.
+if ! said=$(docker pull -q "$image" 2>&1 || { sleep 3; docker pull -q "$image" 2>&1; }); then
   case "$said" in
     *denied*|*nauthorized*) stop "ghcr.io refuses to give out the files." "If this computer was signed in there once, that may have expired: docker logout ghcr.io, then try again." "Otherwise the mistake is ours: https://github.com/talerino/talerino-server/issues";;
     *"no matching manifest"*) stop "This version doesn't exist for this kind of processor ($(uname -m)). Try a newer one.";;
@@ -75,13 +76,15 @@ box=$(docker create "$image" none)
 docker cp -q "$box:/setup/." "$files"
 version=$(cat "$files/version"); [[ "$version" =~ ^[0-9a-z]+$ ]]
 mkdir -p postgres
+# Up to build 119 the web app was a folder that Caddy gave out. Since then it is in the server's image.
+if grep -q '\./web:/srv' "$files/docker-compose.yml"; then pages=true; else pages=false; rm -f unpack-web.sh; fi
 # Written into the files that are there: a container that has one open would go on seeing the old one otherwise.
-for f in docker-compose.yml Caddyfile .env.example backup.sh ensure-settings.sh start-stack.sh unpack-web.sh install.sh postgres/init-roles.sh; do
+for f in docker-compose.yml Caddyfile .env.example backup.sh ensure-settings.sh start-stack.sh $(! $pages || echo unpack-web.sh) install.sh postgres/init-roles.sh; do
   # Bash reads this very script while it runs, so that one is replaced, not written over.
   if [ "$f" = install.sh ]; then cp "$files/$f" "$f.new" && mv "$f.new" "$f"; else cat "$files/$f" > "$f"; fi
 done
-# A new installation has nothing to show without it; an update gets it after the server (release.yml says why).
-if $new; then bash unpack-web.sh "$files/web.tgz" web; fi
+# A new installation has nothing to show without it; an update gets it after the server, because old pages understand a new server, not the other way.
+if $new && $pages; then bash unpack-web.sh "$files/web.tgz" web; fi
 
 # ---------- settings ----------
 if $new; then
@@ -113,7 +116,7 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 $ready || stop "Talerino was started but doesn't answer. What it says: cd $folder && docker compose logs api migrator"
-$new || bash unpack-web.sh "$files/web.tgz" web
+if ! $new && $pages; then bash unpack-web.sh "$files/web.tgz" web; fi
 
 if [ -s .first-person ]; then
   say "Talerino is running"

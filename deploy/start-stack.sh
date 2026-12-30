@@ -5,7 +5,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 plugins() { local names; names=$("$@") || { echo "Docker didn't answer: $*" >&2; return 1; }; sed -n '/^plugin-/p' <<< "$names"; }
-docker compose --profile plugins pull
+# ghcr.io now and then refuses somebody without an account in the middle of a download, and gives it out a moment later.
+for try in 1 2 3 4; do
+  if docker compose --profile plugins pull; then break; fi
+  [ "$try" -lt 4 ] || { echo "The images can't be fetched." >&2; exit 1; }
+  echo "Trying again"; sleep "${CTRACK_RETRY_SECONDS:-10}"
+done
 running=$(plugins docker compose --profile plugins ps --services --status running)
 docker compose up -d --remove-orphans
 known=$(plugins docker compose --profile plugins config --services)
@@ -17,5 +22,7 @@ if [ -n "$known" ]; then
     if grep -qx "$one" <<< "$known"; then docker compose --profile plugins start "$one"; fi
   done
 fi
+# The web app of builds up to 119, which Caddy gave out from here. It is in the server's image now.
+if [ -d web ] && [ ! -L web ] && ! grep -q '\./web:/srv' docker-compose.yml; then rm -rf ./web ./web.build; fi
 # On a computer that runs other things too, what is unused is not ours to delete (install.sh).
 [ -n "${CTRACK_KEEP_IMAGES:-}" ] || docker image prune -f

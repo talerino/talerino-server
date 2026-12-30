@@ -2,7 +2,7 @@
 Summary: Step by step from an empty Vultr VM to a running ctrack with HTTPS from Let's Encrypt, Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, encrypted offsite backups and the security checks. About 1–2 hours the first time. Each step ends with a check.
 Code: deploy/ (incl. deploy/bootstrap/vultr-user-data.sh), .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
 Related: tls-and-dns.md (certificates, DNS), server-hardening.md (why each lock-down step), operations.md (after installation), deployment.md (how deploys work), admin.md, receipt-agent.md
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
 At home, or just to try Talerino, one script is enough: easy-install.md. This guide is for a server on the internet that this repository deploys to.
 
@@ -165,7 +165,7 @@ More about sign-in: auth.md.
 **server**, as `deploy`:
 
 ```bash
-sudo mkdir -p /opt/ctrack/postgres /opt/ctrack/web && sudo chown -R deploy:deploy /opt/ctrack
+sudo mkdir -p /opt/ctrack/postgres && sudo chown -R deploy:deploy /opt/ctrack
 cd /opt/ctrack
 # .env.example from the repository (private repo: a token with read access to contents)
 curl -fsSL -H "Authorization: token <github token>" \
@@ -236,7 +236,7 @@ Delete `ctrack-deploy` and `ctrack-deploy.pub` from your computer.
 ## 9. First deploy and the certificate
 
 1. GitHub › **Actions › release › Run workflow** (branch `main`), approve the `production` deployment.
-2. The workflow builds images, builds the web app, copies the stack files to `/opt/ctrack` and starts everything. On the very first start Postgres runs `init-roles.sh` (roles and the two databases); the migrator then creates the schema.
+2. The workflow builds images, copies the stack files to `/opt/ctrack` and starts everything. On the very first start Postgres runs `init-roles.sh` (roles and the two databases); the migrator then creates the schema.
 3. **server:** watch the certificate being issued:
    ```bash
    cd /opt/ctrack && docker compose logs -f caddy     # wait for "certificate obtained successfully", then Ctrl+C

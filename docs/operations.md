@@ -2,7 +2,7 @@
 Summary: Running ctrack after installation: routine checks, logs, monitoring, updates and rollback, backups and restores, rotating secrets, and what to do when something goes wrong (server down, disk full, lost keys, suspected break-in).
 Code: deploy/ (docker-compose.yml, backup.sh, Caddyfile), .github/workflows/release.yml, .github/workflows/security-live.yml
 Related: install.md, deployment.md, server-hardening.md, tls-and-dns.md, admin.md
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
 All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 
@@ -60,8 +60,8 @@ The first needs curl and openssl, and nmap for the open ports. The second writes
 
 ## Deploying and updating
 
-- Merge to `main`, then GitHub › Actions › **release** › Run workflow, and approve `production`. The workflow builds images tagged with the commit SHA, builds the web app, copies stack files and the web app to `/opt/ctrack`, sets `CTRACK_VERSION=<sha>` in `.env`, pulls and restarts. The migrator runs first; the API, worker and admin start only if it succeeds. See deployment.md for the details.
-- Downtime: a few seconds while containers restart. Open browser tabs keep working (the web app is unpacked in place).
+- Merge to `main`, then GitHub › Actions › **release** › Run workflow, and approve `production`. The workflow builds images tagged with the commit SHA, copies the stack files to `/opt/ctrack`, sets `CTRACK_VERSION=<sha>` in `.env`, pulls and restarts. The migrator runs first; the API, worker and admin start only if it succeeds. See deployment.md for the details.
+- Downtime: a few seconds while containers restart. Open browser tabs keep working; where one needs a part that is gone, it offers to reload.
 - Plugins are in the profile `plugins`: `bash start-stack.sh` starts the version in `.env` with them; `docker compose up -d` alone leaves them as they are.
 - Configuration-only change (`.env`): `docker compose up -d` recreates only the services whose settings changed.
 - Base images (`postgres:17`, `caddy:2`): `docker compose pull postgres caddy && docker compose up -d postgres caddy`. Minor Postgres updates are safe this way; **a major version (17 → 18) needs a dump and restore**, see below.
@@ -72,6 +72,7 @@ The first needs curl and openssl, and nmap for the open ports. The second writes
 2. GitHub › Actions › **release** › Run workflow, put it under *version* (`101`), and approve `production`. It builds no images, but takes that version's stack files along, so also a version with other services than today's (before the Docker gate, for example) starts as it did then.
    It warns when agents or backups would then be too new (versions.md); the console shows it under Versions.
    Without GitHub, on the server: `sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=101/' .env && docker compose up -d` (a build number, or a commit SHA)
+   This way only between versions with the same stack file. Up to build 119 each program had an image of its own and the web app was a folder, so going back there needs the workflow.
    Back to a version from before the Docker gate (2026-12-23): there is no gate image for it, and the server still has today's stack file, so name the services: `docker compose up -d api worker backup admin caddy`.
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
