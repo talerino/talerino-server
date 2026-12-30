@@ -41,8 +41,10 @@ services:
     networks: [backend, admindb]
     shm_size: 128mb
 
+  # This one and api, worker, backup, admin and docker-gate are the same image; each runs one part of it, with its own passwords and networks.
   migrator:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, migrator]
     environment:
       CTRACK_MIGRATOR_CS: Host=postgres;Database=ctrack;Username=ctrack_owner;Password=${CTRACK_OWNER_PASSWORD}
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:-}   # for the links that `run --rm migrator reset-password` and `invite` print
@@ -52,7 +54,8 @@ services:
     networks: [backend]
 
   api:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-api:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, api]
     restart: unless-stopped
     environment:
       ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD};Maximum Pool Size=20   # each one costs memory, and the others need some of the database's 100
@@ -86,7 +89,8 @@ services:
     networks: [backend, edge, plug-example, plug-bank]
 
   worker:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-worker:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, worker]
     restart: unless-stopped
     environment:
       ConnectionStrings__Worker: Host=postgres;Database=ctrack;Username=ctrack_worker;Password=${CTRACK_WORKER_PASSWORD}
@@ -122,7 +126,8 @@ services:
   # Makes encrypted copies of both databases for the backup program (docs/backups.md). The only service with the superuser's
   # password; it has no way in and no internet. The API can read the finished files, not make or decrypt them.
   backup:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-migrator:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, migrator]
     restart: unless-stopped
     command: ["backup"]
     environment:
@@ -141,7 +146,8 @@ services:
 
   # Separate app, published only on the VPN address (ADMIN_BIND), never through Caddy.
   admin:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-admin:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, admin]
     restart: unless-stopped
     environment:
       ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
@@ -177,7 +183,8 @@ services:
   # Root inside, because the socket belongs to root and to a group whose number differs from server to server; without any
   # capability, with nothing it could write to and no way out.
   docker-gate:
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-docker-gate:${CTRACK_VERSION:-latest}
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, docker-gate]
     restart: unless-stopped
     user: "0:0"
     read_only: true
@@ -208,7 +215,6 @@ services:
       - "8443:8443"   # admin console, only for CTRACK_ADMIN_ALLOW; drops everyone else
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./web:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]

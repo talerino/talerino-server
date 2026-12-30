@@ -6,7 +6,7 @@ from=$1 version=${2:-latest}
 here=$(cd "$(dirname "$0")" && pwd)
 # Signed in nowhere, whoever runs this.
 DOCKER_CONFIG=$(mktemp -d); export DOCKER_CONFIG; trap 'rm -rf "${DOCKER_CONFIG:?}"' EXIT
-images="ctrack-setup $(grep -oE '/ctrack-[a-z-]+:' "$here/docker-compose.yml" | tr -d '/:' | sort -u)"
+images="ctrack-setup $(grep -oE '/(talerino-server|ctrack-[a-z-]+):' "$here/docker-compose.yml" | tr -d '/:' | sort -u)"
 bad=0
 for image in $images; do
   if ! list=$(docker manifest inspect "$from/$image:$version" 2>&1); then

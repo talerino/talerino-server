@@ -17,5 +17,7 @@ if [ -n "$known" ]; then
     if grep -qx "$one" <<< "$known"; then docker compose --profile plugins start "$one"; fi
   done
 fi
+# The web app of builds up to 119, which Caddy gave out from here. It is in the server's image now.
+if [ -d web ] && [ ! -L web ] && ! grep -q '\./web:/srv' docker-compose.yml; then rm -rf ./web ./web.build; fi
 # On a computer that runs other things too, what is unused is not ours to delete (install.sh).
 [ -n "${CTRACK_KEEP_IMAGES:-}" ] || docker image prune -f

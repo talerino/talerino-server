@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **If you run a server:** Talerino is one image now, `talerino-server`, instead of five, and the web app is in it. Updating works as before; settings and data stay. The folder `web` beside the stack file is removed.
 - Demo server: the sample receipt can be added to the ledger.
 - Talerino runs on ARM computers too, such as a Raspberry Pi with the 64-bit system or many NAS devices. The receipt agent still needs an Intel or AMD computer.
 - The installation script says why the files can't be fetched, instead of always asking about the internet connection.

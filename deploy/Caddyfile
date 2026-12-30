@@ -9,34 +9,13 @@
 {$CTRACK_DOMAIN} {
 	encode zstd gzip
 
+	# The other headers and the web app itself come from the server (src/Ctrack.Api/WebPages.cs).
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com https://login.microsoftonline.com"
 		-Server
 	}
 
-	@backend path /api/* /auth/* /agent/* /health
-	handle @backend {
-		reverse_proxy api:8080
-	}
-
-	# A missing script or style is an error, not the app's page.
-	handle /assets/* {
-		root * /srv
-		file_server
-	}
-
-	handle {
-		root * /srv
-		# Asked for again every time (cheap when unchanged): an old page would load scripts that a release has removed.
-		header Cache-Control no-cache
-		try_files {path} /index.html
-		file_server
-	}
+	reverse_proxy api:8080
 }
 
 # Admin console over HTTPS on port 8443, only for the public IPs in CTRACK_ADMIN_ALLOW (space-separated

@@ -1,8 +1,8 @@
 # Frontend
-Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that Caddy serves. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
+Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that the API gives out. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
 Related: design.md, auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 
 ## Running it
 
@@ -61,14 +61,14 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 
 ## Deploying
 
-`release.yml` builds `web/dist` and copies it to `/opt/ctrack/web` on the server, which Caddy serves at `/` (falling back to `index.html` for app routes). Files are unpacked over the old build and stale files removed afterwards, so open pages keep working during a deploy.
+The built app is part of the server's image, and the API gives it out: files as they are, `index.html` for every other address of the app (`src/Ctrack.Api/WebPages.cs`, deployment.md).
 
 ## Rules for UI code
 
 - Same-origin calls only, `credentials: 'same-origin'`; send `X-Ctrack-Csrf: 1` on POST/PUT/PATCH/DELETE (`api.ts` does both).
 - Money is integer minor units from the API; format with `money()` and the account currency; parse input with `parseMoney()` (accepts `12,34`, `12.34`, `1.234,56`, `1,234.56`; null for what it can't read and for `1.234`, which can mean two things). Never treat null as zero or empty: show `amountProblem()`.
 - An entry with `details: null` is "amount only": show "Private entry" and the amount.
-- Content Security Policy (in `deploy/Caddyfile`, also applied by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; WebAssembly is allowed for the QR reader (`wasm-unsafe-eval`, which does not allow `eval`); fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
+- Content Security Policy (`web/csp.txt`, sent by the server and by `vite preview` and checked by the e2e tests): same-origin scripts and styles only, no inline `<script>` or `<style>`, no CDNs; WebAssembly is allowed for the QR reader (`wasm-unsafe-eval`, which does not allow `eval`); fonts are bundled (`@fontsource`). React's `style={{…}}` is fine (set through the DOM, not inline markup).
 - How it looks and what a page is made of: design.md. Every input has a label, which the tests find it by.
 - Never put notes, payees or amounts in URLs or in anything logged.
 

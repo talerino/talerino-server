@@ -60,5 +60,6 @@ Decisions (ADRs, in `decisions/`):
 - 0008 Local receipt agent with a bundled vision model
 - 0009 Frontend in React with Vite
 - 0010 Plugins: described, only asked, drawn by Talerino
+- 0011 One image for the server, one for each plugin
 
 History: [CHANGELOG.md](CHANGELOG.md)

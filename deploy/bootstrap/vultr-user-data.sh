@@ -322,7 +322,7 @@ read -r -p "Emails allowed to sign up (Enter keeps '$(getenv CTRACK_ALLOWED_EMAI
 [ -n "$v" ] && setenv CTRACK_ALLOWED_EMAILS "$v"
 
 title "4. Container images (GitHub registry)"
-if sudo -u deploy docker manifest inspect "ghcr.io/$(getenv GITHUB_OWNER)/ctrack-api:latest" > /dev/null 2>&1; then
+if sudo -u deploy docker manifest inspect "ghcr.io/$(getenv GITHUB_OWNER)/talerino-server:latest" > /dev/null 2>&1; then
   echo "Already logged in to ghcr.io."
 elif ask "Log in to ghcr.io now (needs a GitHub token with read-only Packages access)?"; then
   read -r -p "GitHub user name: " ghuser

@@ -6,17 +6,17 @@ Last updated: 2026-12-30
 
 ## The stack on the server
 
-`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `ensure-settings.sh`, `start-stack.sh`, `postgres/init-roles.sh`, `.env` (never in git) and `web/` (the built web app). Services:
+`/opt/ctrack` holds `docker-compose.yml`, `Caddyfile`, `backup.sh`, `ensure-settings.sh`, `start-stack.sh`, `postgres/init-roles.sh` and `.env` (never in git). Services:
 
 | Service | Image | Networks | Published |
 |---|---|---|---|
 | postgres | `postgres:17` | backend, admindb (internal, no internet) | nothing |
-| migrator | `ghcr.io/<owner>/ctrack-migrator:<sha>` | backend | runs once per start, then exits; also the server's commands `reset-password` and `invite` (operations.md) |
-| backup | same image, argument `backup` | backend | makes encrypted copies on request (backups.md) |
-| api | `ctrack-api` | backend, edge | through Caddy only |
-| worker | `ctrack-worker` | backend, edge (internet for integrations) | nothing |
-| admin | `ctrack-admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
-| docker-gate | `ctrack-docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
+| migrator | `ghcr.io/<owner>/talerino-server:<sha>`, part `migrator` | backend | runs once per start, then exits; also the server's commands `reset-password` and `invite` (operations.md) |
+| backup | same image, part `migrator`, argument `backup` | backend | makes encrypted copies on request (backups.md) |
+| api | same image, part `api` | backend, edge | through Caddy only; gives out the web app too |
+| worker | same image, part `worker` | backend, edge (internet for integrations) | nothing |
+| admin | same image, part `admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
+| docker-gate | same image, part `docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
 | plugin-… | `ctrack-plugin-…` | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md). `plugin-bank` also has `plug-bank-out`, a volume and the key `secrets/plugin-bank.key`, made by `ensure-settings.sh` |
 | caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
@@ -24,16 +24,18 @@ The API, worker and admin start only after the migrator has finished successfull
 
 Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
 
-All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run as a non-root user (except `docker-gate`, see security-privacy.md), and listen on 8080 inside the container.
+**One image, several containers** (decisions/0011). `talerino-server` holds all five programs and the web app. The stack file says which part a container runs (`entrypoint: [talerino, api]`, started by `deploy/talerino.sh`), and gives each only its own passwords, networks and volumes: what a container may do comes from there, never from the image. Each plugin has an image of its own (`--target plugin` in the `Dockerfile`). The containers run as a non-root user (except `docker-gate`, see security-privacy.md) and listen on 8080 inside.
+
+The API gives out the web app from `/app/web` and sets the security headers on every answer (`src/Ctrack.Api/WebPages.cs`; the Content Security Policy is `web/csp.txt`). Caddy adds the certificate and `Strict-Transport-Security` and passes everything on.
 
 ## Workflows
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax, the tests of the scripts, build numbers included. **easy-install**: installs and updates with `deploy/install.sh` and this branch's images (easy-install.md). **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker-gate**: the Docker gate with the real stack file and Docker: what it gives out and refuses, who reaches it, and that PostgreSQL logs no contents (`deploy/docker-gate.test.sh`). **docker**: builds all five images. |
+| `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax, the tests of the scripts, build numbers included. **easy-install**: installs and updates with `deploy/install.sh` and this branch's images, and updates the newest published version, with data in it, to this branch (`deploy/update.test.sh`; easy-install.md). **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker-gate**: the Docker gate with the real stack file and Docker: what it gives out and refuses, who reaches it, and that PostgreSQL logs no contents (`deploy/docker-gate.test.sh`). **docker**: builds the images for both processors. |
 | `bank-agent.yml` | pull requests that change it; by hand | Builds `ctrack-bank` for Windows and Linux, tests it on both, and publishes a release when asked to |
 | `backup-agent.yml` | pull requests that change it; by hand | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
-| `release.yml` | by hand, or a tag `v*` | Takes the next build number (versions.md), builds and pushes the images tagged with the commit SHA, the number and `latest` to GHCR, and builds the web app in a job without secrets; a job puts the web app and the stack files into the image `ctrack-setup` for other people's installations (easy-install.md); then, after approval in the `production` environment, a job that has the server's key and runs nothing it downloaded copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. With a `version` it goes back to that release instead of building one (operations.md, Rollback). |
+| `release.yml` | by hand, or a tag `v*` | Takes the next build number (versions.md), builds and pushes the images tagged with the commit SHA, the number and `latest` to GHCR; a job puts the stack files into the image `ctrack-setup` for other people's installations (easy-install.md); then, after approval in the `production` environment, a job that has the server's key and runs nothing it downloaded copies the stack files over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. With a `version` it goes back to that release instead of building one (operations.md, Rollback). |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens or closes an issue labelled `security`. The repository is public, so neither the log nor the issue names the server or says what failed (operations.md, When the outside check fails). Needs the repository secret `CTRACK_DOMAIN`. |
 | `public-images.yml` | after a successful release, Tuesdays 05:41 UTC, by hand | Fetches the description of every image without an account and looks for both processors (`deploy/public-images.sh`). Fails if a package is still private. |
 | `agent.yml` | pull requests touching the agent, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model; before a release also the Windows one. Pull requests keep both as artifacts for 7 days; *Publish it* makes a GitHub release with the next build number (receipt-agent.md). |
@@ -50,7 +52,7 @@ Dependabot opens weekly pull requests for NuGet packages, npm packages, GitHub A
 - **Transitive pinning** (`Directory.Packages.props`): versions listed there also replace older ones pulled in indirectly; a patched transitive package is pinned with a comment.
 - **CI** also prints `dotnet list package --vulnerable --include-transitive` and runs `npm audit --audit-level=high` for the web app.
 - **Base images**: `Dockerfile` uses the floating `10.0` tags and every image build pulls them fresh (`pull: true`), so each release carries the newest .NET 10 runtime patch. Release at least monthly for that reason.
-- **SBOM and provenance**: release images are pushed with SBOM and provenance attestations (`docker buildx imagetools inspect ghcr.io/<owner>/ctrack-api:<sha> --format '{{ json .SBOM }}'`).
+- **SBOM and provenance**: release images are pushed with SBOM and provenance attestations (`docker buildx imagetools inspect ghcr.io/<owner>/talerino-server:<sha> --format '{{ json .SBOM }}'`).
 - The SDK is pinned in `global.json` (10.0.405, rolling forward to newer feature bands).
 
 ## Keeping Actions cheap
@@ -66,7 +68,8 @@ The repository is public, so GitHub's standard runners are free for it. Runs sti
 
 - The job `number` is the only one that may write to the repository, and does so for one tag. It has no secrets of the server, and runs no package of others.
 - The deploy job runs in the GitHub environment `production`: it waits for a required reviewer, and only it can read `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`. The SSH host key is pinned through `DEPLOY_KNOWN_HOSTS`.
-- The web app is put there after the server has started: a server understands the pages from before it, because tabs stay open, but the server from before would drop what a new page sends. For the same reason a field that a page may leave out must keep what is stored. It is copied as a tarball and unpacked over the old files (`deploy/unpack-web.sh`); files not in the build are removed afterwards, except the assets of the build before it: tabs that are still open load parts of the build they started with. The page itself is never cached (`Caddyfile`). The release fails if a file of the build is missing or the live page's scripts don't load.
+- The web app and the server change in the same moment, because they are in one image. A server must still understand the pages from before it, because tabs stay open: a field that a page may leave out must keep what is stored. A tab that asks for a part of the build it started with, and that is gone, says so and offers to reload (`web/src/Boundary.tsx`). The page itself is never cached; files in `assets/` are, because their names change with their contents. The release fails if the live page's scripts don't load.
+- Up to build 119 the web app was a folder beside the stack file that Caddy gave out. Going back to such a version builds it again and puts it there (the job `web`).
 - `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older one (operations.md).
 - One that was part of a release that worked is never edited (`deploy/migrations.test.sh` compares with the last one). The only edits in the history are to files whose release had failed and been rolled back.
 - Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.

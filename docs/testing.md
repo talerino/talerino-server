@@ -2,7 +2,7 @@
 Summary: xUnit tests against a real PostgreSQL (database privacy tests, HTTP tests that host the API and admin console in memory), Playwright end-to-end tests of the web app against the real API, and an attack suite that tries to reach other people's data. CI provides the database; locally set CTRACK_TEST_PG.
 Code: tests/Ctrack.Tests/ (PrivacyTests, InventoryTests, ApiHttpTests, AdminHttpTests, CommunityAgentTests, AgentDesktopTests, ModelHostTests, DesktopAppTests, ReceiptReadingTests, PdfReceiptTests, HttpTestSupport), tests/Ctrack.ReceiptBench/
 Related: security-privacy.md
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
 ## Running
 
@@ -35,7 +35,7 @@ Each test creates a fresh database with the production roles and all migrations.
 
 ## Scripts of the server
 
-`deploy/*.test.sh` run in the CI job `deploy-config` (and `system-backup`): the nightly backup and its crontab line with stand-ins for docker, age and rclone, unpacking the web app, taking build numbers from a made-up repository with several runs at once, and the console's backup with the real stack.
+`deploy/*.test.sh` run in the CI job `deploy-config` (and `system-backup`): the nightly backup and its crontab line with stand-ins for docker, age and rclone, taking build numbers from a made-up repository with several runs at once, and the console's backup with the real stack.
 
 ## Browser end-to-end tests
 

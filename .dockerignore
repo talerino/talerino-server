@@ -3,6 +3,13 @@
 .git
 .github
 docs
-web
-deploy
+deploy/*
+!deploy/talerino.sh
 tests
+web/node_modules
+web/dist
+web/e2e
+web/attack
+web/screenshots
+web/test-results
+web/playwright-report
