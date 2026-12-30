@@ -1,20 +1,36 @@
+# Small updates come together, a new major version alone, so that one that needs work doesn't hold up the others. What is only changed on
+# purpose is left out (docs/deployment.md); advisories are still reported for it.
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: weekly }
     groups:
-      dotnet:
-        patterns: ["*"]
+      # Always the same version for both, and each new one is a major version.
+      pdfium: { patterns: ["bblanchon.PDFium.*"] }
+      dotnet: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      - { dependency-name: "Microsoft.*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "Npgsql*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "xunit*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "Avalonia*", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "OpenCvSharp4*", update-types: ["version-update:semver-major"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # Together with global.json and the packages.
+      - { dependency-name: "dotnet/*", update-types: ["version-update:semver-major", "version-update:semver-minor"] }
   - package-ecosystem: npm
     directory: /web
     schedule: { interval: weekly }
     groups:
-      web:
-        patterns: ["*"]
+      web: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # As old as the Node that builds.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
