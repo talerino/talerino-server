@@ -85,6 +85,28 @@ public sealed class DemoTests
             Assert.Equal((what, left), (what, await Q.Scalar<long>(super, null, $"select count(*) from app.{what}")));
     }
 
+    /// <summary>The sample receipt waits to be looked at, so that has to work: corrected, then added to the ledger, as the page does it.</summary>
+    [Fact]
+    public async Task The_waiting_receipt_can_be_added_to_the_ledger()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var server = new DemoServer(await TestDatabase.CreateAsync());
+        var who = server.Visitor();
+        await who.PostAsJsonAsync("/auth/demo", new { language = "en" });
+        var id = (await who.GetJsonAsync("/api/receipts/scans")).EnumerateArray().Single(s => s.GetProperty("status").GetString() == "read").Id();
+        var url = $"/api/receipts/scans/{id}";
+        var read = (await who.GetJsonAsync(url)).GetProperty("result");
+        var account = (await who.GetJsonAsync("/api/accounts")).EnumerateArray().First(a => a.GetProperty("currency").GetString() == read.GetProperty("currency").GetString()).Id();
+        var saved = await who.PutAsJsonAsync(url, read);
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+        var applied = await who.PostAsJsonAsync($"{url}/apply", new { accountId = account });
+        Assert.True(applied.IsSuccessStatusCode, await applied.Content.ReadAsStringAsync());
+        Assert.Equal("applied", (await who.GetJsonAsync(url)).GetProperty("status").GetString());
+        // A photo of one's own is still refused.
+        using var form = new MultipartFormDataContent { { new ByteArrayContent([1, 2, 3]), "file", "receipt.jpg" } };
+        Assert.Equal(HttpStatusCode.Forbidden, (await who.PostAsync("/api/receipts/scans", form)).StatusCode);
+    }
+
     [Fact]
     public async Task One_visitor_cannot_fill_the_server()
     {
@@ -168,6 +190,9 @@ public sealed class DemoTests
     [InlineData("POST", "/api/documents", true)]
     [InlineData("post", "/API/Documents/", true)]
     [InlineData("POST", "/api/receipts/scans", true)]
+    [InlineData("POST", "/api/receipts/scans/", true)]
+    [InlineData("PUT", "/api/receipts/scans/11111111-1111-1111-1111-111111111111", false)]
+    [InlineData("POST", "/api/receipts/scans/11111111-1111-1111-1111-111111111111/apply", false)]
     [InlineData("POST", "/api/communities/6f1c/invites", true)]
     [InlineData("POST", "/api/communities/6f1c/links", true)]
     [InlineData("POST", "/api/agents/pairing", true)]
