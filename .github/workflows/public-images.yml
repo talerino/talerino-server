@@ -1,0 +1,24 @@
+name: public-images
+
+# Can somebody who isn't signed in anywhere fetch what install.sh needs, for both kinds of processor? A package is private when it is new, and
+# only the website can change that, so a release can work for our own server and for nobody else. It fails then, and GitHub sends a mail.
+on:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stranger:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { persist-credentials: false }
+      - run: bash deploy/public-images.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"

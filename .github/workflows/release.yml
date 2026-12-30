@@ -86,6 +86,8 @@ jobs:
             image: ctrack-migrator
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0; runs the few commands of the ARM image
+        with: { platforms: arm64 }
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
         with:
@@ -102,6 +104,7 @@ jobs:
             CTRACK_NEWEST_OCR_AGENT=${{ needs.number.outputs.ocr-agent }}
             CTRACK_NEWEST_BACKUP_AGENT=${{ needs.number.outputs.backup-agent }}
             CTRACK_NEWEST_BANK_AGENT=${{ needs.number.outputs.bank-agent }}
+          platforms: linux/amd64,linux/arm64
           pull: true          # always the newest patch of the .NET base images
           push: true
           sbom: true          # SBOM attestation stored with the image in GHCR
@@ -150,6 +153,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4
         with: { name: web, path: built }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0
         with:
           registry: ghcr.io
@@ -157,8 +161,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - run: |
           bash deploy/make-setup.sh built/web.tgz "$BUILD" "$RUNNER_TEMP/setup"
-          docker build -f deploy/setup.Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$BUILD" -t "$IMAGE:latest" "$RUNNER_TEMP/setup"
-          docker push "$IMAGE:$BUILD"; docker push "$IMAGE:latest"
+          docker buildx build --platform linux/amd64,linux/arm64 --push -f deploy/setup.Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:$BUILD" -t "$IMAGE:latest" "$RUNNER_TEMP/setup"
 
   # The only job with the key of the server. It runs nothing that was downloaded: it copies files and gives commands.
   deploy:

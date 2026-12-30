@@ -1,5 +1,6 @@
 # One Dockerfile for every service: docker build --build-arg PROJECT=Ctrack.Api .
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The program is the same for every processor, so it is built once, on the computer that builds; only the image around it differs.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG PROJECT
 WORKDIR /src
 COPY global.json compatibility.json Directory.Build.props Directory.Packages.props ./
