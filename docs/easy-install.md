@@ -2,9 +2,9 @@
 Summary: Talerino on any Linux computer with Docker, in about ten minutes: what the script asks, which address to choose, updating, moving, removing, and what it leaves to you. For a public server with hardening and automatic releases there is install.md.
 Code: deploy/install.sh, deploy/install.test.sh, deploy/make-setup.sh, deploy/setup.Dockerfile, .github/workflows/release.yml (job `setup`)
 Related: install.md (a server on the internet, step by step), operations.md, admin.md, backups.md, tls-and-dns.md
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
-**You need:** a computer that stays on, with 64-bit Linux on an Intel or AMD processor, 1 GB of free memory, and [Docker](https://docs.docker.com/engine/install/) with Compose. Ports 80, 443 and 8443 must be free. A Raspberry Pi or another ARM computer doesn't work yet.
+**You need:** a computer that stays on, with 64-bit Linux, 1 GB of free memory, and [Docker](https://docs.docker.com/engine/install/) with Compose. Ports 80, 443 and 8443 must be free. Intel and AMD processors work, and ARM: a Raspberry Pi with the 64-bit system (4 GB of memory are comfortable, and an SSD lasts longer than an SD card), or a NAS with Docker. The receipt agent still needs an Intel or AMD computer; it can be another one.
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh
@@ -41,4 +41,4 @@ Without questions, for scripts: `TALERINO_ADDRESS`, `TALERINO_EMAIL` and `TALERI
 
 ## How it works
 
-Each release makes one more image, `ctrack-setup`: the stack files and the built web app of that version, nothing that runs. The script takes the files out of it, so they always fit the images. It uses the same stack file, `ensure-settings.sh` and `start-stack.sh` as our own server (deployment.md). `CTRACK_CADDY_OPTION` in `.env` tells Caddy that no public certificate is possible. The script refuses to install beside data that is there already, because new passwords wouldn't open it. CI installs and updates it on every pull request (job `easy-install`).
+Each release makes one more image, `ctrack-setup`: the stack files and the built web app of that version, nothing that runs. The script takes the files out of it, so they always fit the images. It uses the same stack file, `ensure-settings.sh` and `start-stack.sh` as our own server (deployment.md). `CTRACK_CADDY_OPTION` in `.env` tells Caddy that no public certificate is possible. The script refuses to install beside data that is there already, because new passwords wouldn't open it. CI installs and updates it on every pull request, on an Intel and on an ARM machine (job `easy-install`).

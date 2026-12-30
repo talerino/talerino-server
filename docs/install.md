@@ -197,7 +197,7 @@ Set in `.env`:
 
 Save a copy of the whole `.env` in your password manager: the passwords must match a restored database.
 
-The container images in GitHub's registry are private. Create a GitHub **fine-grained personal access token** with *read-only* access to *Packages* (or a classic token with `read:packages` only), then:
+The images at `ghcr.io/talerino` are public, so nothing is needed for them. Only if you build your own in a fork and keep them private, create a GitHub **fine-grained personal access token** with *read-only* access to *Packages* (or a classic token with `read:packages` only), then:
 
 ```bash
 echo <token> | docker login ghcr.io -u <your GitHub user> --password-stdin
@@ -297,7 +297,7 @@ Day-to-day running, updates, rollback, restores and incidents: operations.md. Ad
 | Symptom | Check |
 |---|---|
 | Certificate error in the browser, or Caddy log `timeout during connect` | tls-and-dns.md troubleshooting (DNS, ports 80/443 in UFW **and** the Vultr firewall group) |
-| `docker compose pull` says `denied` or `unauthorized` | `docker login ghcr.io` (step 7) with a token that can read packages; the token may have expired |
+| `docker compose pull` says `denied` or `unauthorized` | An old sign-in that has expired also blocks public images: `docker logout ghcr.io`. For private ones of your own: `docker login ghcr.io` (step 7) with a token that can read packages |
 | Release workflow fails at SSH | `DEPLOY_KNOWN_HOSTS` doesn't match (re-run `ssh-keyscan`); SSH is VPN-only but the runner isn't on the VPN |
 | "You can't join by yourself" on sign-in | Admin console › Sign-in › Who may join: the address isn't on the list (or in `CTRACK_ALLOWED_EMAILS`), or make an invitation. With Microsoft: the person's tenant isn't trusted (`ENTRA_TENANT_ID` / `ENTRA_ALLOWED_TENANT_IDS`) |
 | Google error `redirect_uri_mismatch` | The redirect URI must be exactly `https://<domain>/auth/callback/google` |

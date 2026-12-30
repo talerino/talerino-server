@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Talerino runs on ARM computers too, such as a Raspberry Pi with the 64-bit system or many NAS devices. The receipt agent still needs an Intel or AMD computer.
+- The installation script says why the files can't be fetched, instead of always asking about the internet connection.
 - Faster pages, above all on a server with many people: whose entries one may see is now asked once for each page instead of once for each entry.
 - The sign-in page can link to a privacy notice and to whoever runs the server (`CTRACK_PRIVACY_URL`, `CTRACK_CONTACT`). Search engines are asked not to list a Talerino server.
 - Demo server: files can't be imported, one visitor can only make so many changes, and many visitors at once wait for their turn.

@@ -2,7 +2,7 @@
 Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
 Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
 Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
-Last updated: 2026-12-26
+Last updated: 2026-12-30
 
 ## The stack on the server
 
@@ -35,6 +35,7 @@ All five .NET images come from one `Dockerfile` (build argument `PROJECT`), run 
 | `backup-agent.yml` | pull requests that change it; by hand | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
 | `release.yml` | by hand, or a tag `v*` | Takes the next build number (versions.md), builds and pushes the images tagged with the commit SHA, the number and `latest` to GHCR, and builds the web app in a job without secrets; a job puts the web app and the stack files into the image `ctrack-setup` for other people's installations (easy-install.md); then, after approval in the `production` environment, a job that has the server's key and runs nothing it downloaded copies the stack files and the web app over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. With a `version` it goes back to that release instead of building one (operations.md, Rollback). |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens or closes an issue labelled `security`. The repository is public, so neither the log nor the issue names the server or says what failed (operations.md, When the outside check fails). Needs the repository secret `CTRACK_DOMAIN`. |
+| `public-images.yml` | after a successful release, Tuesdays 05:41 UTC, by hand | Fetches the description of every image without an account and looks for both processors (`deploy/public-images.sh`). Fails if a package is still private. |
 | `agent.yml` | pull requests touching the agent, by hand | Builds the receipt agent bundles for Linux and Windows and tests the Linux one with the real model; before a release also the Windows one. Pull requests keep both as artifacts for 7 days; *Publish it* makes a GitHub release with the next build number (receipt-agent.md). |
 | `agent-windows.yml` | pull requests changing the agent | The agent's own tests on Windows, and a PDF opened by the published programs. |
 | `receipt-reading.yml` | pushes changing how receipts are read or the pinned model programs, by hand | Measures how well the real model reads made-up receipts (testing.md). |
@@ -69,7 +70,8 @@ The repository is public, so GitHub's standard runners are free for it. Runs sti
 - `CTRACK_VERSION` pins every .NET image to the same commit. Rolling back means pointing it at an older one (operations.md).
 - One that was part of a release that worked is never edited (`deploy/migrations.test.sh` compares with the last one). The only edits in the history are to files whose release had failed and been rolled back.
 - Migrations are forward-only and must keep the previous app version working (add columns and tables; drop only in a later release once nothing uses them). A new migration is a new file in `db/migrations/`; shipped files are never edited.
-- Images in GHCR are private; the server pulls them with a read-only token (install.md step 7).
+- Images are at `ghcr.io/talerino`, for Intel/AMD and ARM (`linux/amd64`, `linux/arm64`). The program is built once and is the same in both; only the base image differs, and the few commands in it run in an imitated ARM processor (QEMU).
+- **The packages must be public**, or nobody else can install Talerino. A new image starts as private: on GitHub open Packages › the image › Package settings › Change visibility. `public-images.yml` fetches each one without an account after every release and weekly, and fails if one is refused. A fork may keep its own private; its server then needs a read-only token (install.md step 7).
 
 ## Changing the stack
 

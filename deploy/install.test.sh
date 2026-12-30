@@ -8,7 +8,7 @@ trap 'code=$?; [ $code = 0 ] || (cd "$at" 2> /dev/null && docker compose ps -a &
 fail() { echo "FAILED: $*"; exit 1; }
 # The images are here and nowhere else, so nothing is pulled.
 mkdir "$work/bin"; real=$(command -v docker)
-printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != pull ] || exit 0; done\nexec %s "$@"\n' "$real" > "$work/bin/docker"; chmod +x "$work/bin/docker"
+printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != pull ] || { [ -z "$PULL_SAYS" ] || { echo "$PULL_SAYS" >&2; exit 1; }; exit 0; }; done\nexec %s "$@"\n' "$real" > "$work/bin/docker"; chmod +x "$work/bin/docker"
 export PATH="$work/bin:$PATH" TALERINO_VERSION=ci
 run() { bash "$script" "$at" < /dev/null; }
 
@@ -18,6 +18,21 @@ if TALERINO_ADDRESS=https://x.example TALERINO_EMAIL=a@example.com run > "$work/
 grep -q "without https" "$work/out"; [ ! -e "$at/.env" ]
 if TALERINO_ADDRESS=localhost TALERINO_EMAIL=nobody TALERINO_NAME=x run > "$work/out" 2>&1; then fail "no e-mail address"; fi
 [ ! -e "$at/.env" ]
+
+echo "== says why the files don't come"
+while IFS='|' read -r says expected; do
+  if PULL_SAYS=$says TALERINO_ADDRESS=localhost TALERINO_EMAIL=a@example.com TALERINO_NAME=x run > "$work/out" 2>&1; then fail "$says"; fi
+  grep -q "$expected" "$work/out" || fail "$says is not explained"; [ ! -e "$at/.env" ]
+done <<'END'
+Error response from daemon: denied|docker logout ghcr.io
+Error response from daemon: Head "https://ghcr.io/v2/x": unauthorized|docker logout ghcr.io
+Error: no matching manifest for linux/arm64/v8 in the manifest list entries|kind of processor
+Error response from daemon: manifest unknown|There is no version ci
+Error response from daemon: dial tcp: lookup ghcr.io: no such host|internet connection
+END
+printf '#!/bin/sh\n[ "$1" = -m ] && echo armv7l || echo Linux\n' > "$work/bin/uname"; chmod +x "$work/bin/uname"
+if run > "$work/out" 2>&1; then fail "a 32-bit system"; fi
+grep -q "64-bit system" "$work/out"; rm "$work/bin/uname"
 
 echo "== a new installation"
 TALERINO_ADDRESS=localhost TALERINO_EMAIL=ana@example.com TALERINO_NAME="Ana Demo" run | tee "$work/out"

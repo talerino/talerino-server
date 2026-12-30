@@ -22,7 +22,7 @@ ask() { # <variable> <question> <default>
 
 # ---------- is everything here? ----------
 [ "$(uname -s)" = Linux ] || stop "Talerino runs on Linux. On Windows, run this inside WSL with Docker Desktop."
-case "$(uname -m)" in x86_64|amd64) ;; *) stop "Talerino is built for 64-bit Intel and AMD processors; this computer has $(uname -m).";; esac
+case "$(uname -m)" in x86_64|amd64|aarch64|arm64) ;; *) stop "Talerino needs a 64-bit system; this one is $(uname -m)." "A Raspberry Pi 3 or newer works with the 64-bit Raspberry Pi OS.";; esac
 for tool in docker openssl tar sed grep; do command -v "$tool" > /dev/null || stop "$tool is missing. Docker: https://docs.docker.com/engine/install/"; done
 docker info > /dev/null 2>&1 || stop "Docker doesn't answer. Start it, or add yourself to the group \"docker\" and sign in again."
 docker compose version > /dev/null 2>&1 || stop "Docker Compose is missing: https://docs.docker.com/compose/install/"
@@ -61,7 +61,14 @@ fi
 # ---------- the files of one version ----------
 image=ghcr.io/talerino/ctrack-setup:${TALERINO_VERSION:-latest}
 say "Fetching Talerino"
-docker pull -q "$image" > /dev/null || stop "The files can't be fetched from ghcr.io. Is there an internet connection?"
+if ! said=$(docker pull -q "$image" 2>&1); then
+  case "$said" in
+    *denied*|*nauthorized*) stop "ghcr.io refuses to give out the files." "If this computer was signed in there once, that may have expired: docker logout ghcr.io, then try again." "Otherwise the mistake is ours: https://github.com/talerino/talerino-server/issues";;
+    *"no matching manifest"*) stop "This version doesn't exist for this kind of processor ($(uname -m)). Try a newer one.";;
+    *"not found"*|*"manifest unknown"*) stop "There is no version ${TALERINO_VERSION:-latest}.";;
+    *) stop "The files can't be fetched from ghcr.io. Is there an internet connection?" "$said";;
+  esac
+fi
 files=$(mktemp -d); box=
 trap 'rm -rf "${files:?}"; [ -z "$box" ] || docker rm "$box" > /dev/null' EXIT
 box=$(docker create "$image" none)
