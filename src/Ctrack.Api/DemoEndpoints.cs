@@ -247,9 +247,10 @@ public sealed partial class DemoMiddleware(RequestDelegate next, IConfiguration 
     private readonly PartitionedRateLimiter<Guid> _changes = PartitionedRateLimiter.Create<Guid, Guid>(user => RateLimitPartition.GetFixedWindowLimiter(user,
         _ => new FixedWindowRateLimiterOptions { PermitLimit = MostChanges, Window = TimeSpan.FromMinutes(Demo.Minutes(config) ?? 60) }));
 
+    // Of receipts only the upload: the one that is there already can be corrected and added to the ledger.
     public const string Refusal = "This function is not available in the demo.";
 
-    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans|agents|backups|calendar/feed|notifications|plugins|sign-in|sources|integrations|import|imports|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^/(auth/(local|login|callback)|agent|api/(documents|document-versions|receipts/scans(?=/?$)|agents|backups|calendar/feed|notifications|plugins|sign-in|sources|integrations|import|imports|invites|invitations|community-links|communities/[^/]+/(invites|links)))(/|$)", RegexOptions.IgnoreCase)]
     private static partial Regex Closed();
 
     /// <summary>What is written about a document, such as its title and tags: text like any other here. Files stay closed.</summary>

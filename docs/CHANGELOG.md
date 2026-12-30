@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Demo server: the sample receipt can be added to the ledger.
 - Talerino runs on ARM computers too, such as a Raspberry Pi with the 64-bit system or many NAS devices. The receipt agent still needs an Intel or AMD computer.
 - The installation script says why the files can't be fetched, instead of always asking about the internet connection.
 - Faster pages, above all on a server with many people: whose entries one may see is now asked once for each page instead of once for each entry.
