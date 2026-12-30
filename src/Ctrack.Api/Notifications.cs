@@ -87,6 +87,8 @@ public sealed class Notifications(Db db, NpgsqlDataSource data, IDataProtectionP
                     select e.id, e.title, e.place, d.r_on as "on", d.r_on + e.starts_at as at from app.event_dates(@today, @today + 31) d join app.events e on e.id = d.r_event
                     where e.remind_minutes is not null and e.starts_at is not null and not d.r_done
                       and d.r_on + e.starts_at - make_interval(mins => e.remind_minutes) <= @now and d.r_on + e.starts_at > @now::timestamp - interval '10 minutes'
+                      -- What was sent already must not take the place of what wasn't. The key is the one below.
+                      and not exists (select 1 from app.push_sent s where s.user_id = app.current_user_id() and s.key = 'event:' || e.id || ':' || to_char(d.r_on + e.starts_at, 'YYYYMMDDHH24MI'))
                     order by 5 limit 20
                     """).P("today", today, NpgsqlDbType.Date).P("now", now, NpgsqlDbType.Timestamp).RowsAsync())
                 {

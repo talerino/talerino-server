@@ -2,7 +2,7 @@
 Summary: Files kept with what they are about: contracts, invoices, warranties. Row-level security decides who sees one; the files are encrypted outside the database, each with its own key.
 Code: db/migrations/0020_documents.sql, 0024_documents_more.sql, 0031_project_flow.sql, src/Ctrack.Core/FileVault.cs, src/Ctrack.Api/DocumentEndpoints.cs, src/Ctrack.Admin/Pages/Files.cshtml, web/src/documents.tsx, 0056_document_reading.sql, src/Ctrack.Api/DocumentReading.cs, web/src/pages/Documents.tsx, PageEditor.tsx, web/src/Preview.tsx, pdf.ts, Markdown.tsx
 Related: receipt-agent.md, security-privacy.md, sharing.md, backups.md, operations.md
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 Designs: superpowers/specs/2026-12-22-file-storage-design.md and 2026-12-22-communities-and-documents-design.md (section 5).
 
@@ -49,7 +49,7 @@ Off until a person chooses one of their **own** agents under Settings › Agent 
 - **Which files** (`app.document_queue`): the newest version of documents the person owns, PDF, JPEG or PNG, not from the bin. Not what a community owns, not what others share, and not kept receipts, which were read as receipts. A new version is read again.
 - **Whose agent:** only one the person owns, never one that is shared with them, and never the server's reader. The database checks it at the choice, when a file is handed out, when it is fetched and when the result comes. Switching off, revoking the agent or deleting the document ends all of that at once, also for a file it holds.
 - **What the agent is told:** the file and its type, the tags and types the person uses (so that it proposes the same ones), and the language of their app. Never the document's name, fields or links.
-- `document_readings`: one row per version, with the state (waiting, reading, read, failed). A file is lent for an hour; after three interrupted tries it counts as failed. *Read again* starts anew.
+- `document_readings`: one row per version, with the state (waiting, reading, read, failed). A file is lent for an hour; after three interrupted tries it counts as failed. *Read again* starts anew. One result is taken for each reading, checked and saved in one step. A result after the hour still counts if nobody else has the file by then: it is the same person's agent, and a version never changes.
 - **Words** go into `text_sealed` like those the browser finds, but only if there are none, or more than twice as many: the browser reads all pages of a PDF with text, the agent only the first five.
 - **Proposals** are encrypted like the text (`suggested`). Only what is worth asking about is kept: fields that are empty, a title that is still the file's name, tags the document hasn't got, in the person's own spelling. Values that the form would refuse are thrown away.
 - **Nothing changes by itself.** The panel shows the proposals above the form; *Accept* puts one into the form, *Save* stores it. Saving, with or without them, or *Dismiss* settles them (`settled_at`). Only the owner sees them, also when the document is shared.

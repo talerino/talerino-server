@@ -182,7 +182,7 @@ public static class PlannedEndpoints
                     await Cmd(c, t, "update app.recurring_costs set paid_on = @on, paid_entry_id = @entry where id = @id")
                         .P("on", b.PaidOn, NpgsqlDbType.Date).P("entry", entryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "planned.pay", entryId.ToString());
-                return Results.Ok(new { entryId, nextDue = once ? null : next });
+                return Results.Ok(new { entryId, nextDue = next is DBNull ? null : next });
             });
         });
     }

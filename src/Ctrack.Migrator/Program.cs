@@ -16,6 +16,18 @@ if (args is ["backup"])
     return 0;
 }
 
+// After the nightly backup: could this server's documents be opened again with what it has? In the service "backup", which sees both.
+if (args is ["check-files"])
+{
+    var bad = await new SystemBackup(Environment.GetEnvironmentVariable("CTRACK_BACKUP_CS") ?? throw new InvalidOperationException("Set CTRACK_BACKUP_CS to the superuser's connection string"),
+        "", "", Console.Out, Environment.GetEnvironmentVariable("CTRACK_FILES_PATH")).MissingAsync(default);
+    if (bad > 0) Console.Error.WriteLine($"{bad} documents have no file on the disk or were stored with another CTRACK_FILES_KEY. This backup can't bring them back.");
+    return bad > 0 ? 1 : 0;
+}
+
+// For deploy/restore-check.sh: opens every document of a backup from beginning to end. The key and what the database knows come in on stdin.
+if (args is ["check-files", var folder]) return await FileCheck.RunAsync(folder, Console.In, Console.Out, Console.Error);
+
 // What deploy/backup.sh puts beside the parts of the nightly backup.
 if (args is ["manifest"])
 {

@@ -187,4 +187,46 @@ public sealed class EventTests
         Assert.DoesNotContain("Due", both);
         Assert.Contains("SUMMARY:Due: Dentist", await FeedAsync("payments"));
     }
+
+    [Fact]
+    public async Task What_an_event_costs_is_due_only_on_days_on_which_it_takes_place()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync());
+        var a = api.As(await api.UserAsync("ana"));
+        var account = (await a.PostJsonAsync("/api/accounts", new { name = "Main", currency = "EUR", openingMinor = 100_000 })).Id();
+        var year = Today.Year + 1;
+        DateOnly Day(int month, int day) => new(year, month, day);
+        var end = DateTime.DaysInMonth(year, 2);
+        object Course(DateOnly? until) => new { title = "Course", startsOn = D(Day(1, 31)), intervalUnit = "month", repeatUntil = until is { } u ? D(u) : null, expectedMinor = 1000, currency = "EUR" };
+        async Task<string?> DueAsync() => (await a.GetJsonAsync("/api/planned")).EnumerateArray().Select(p => S(p, "nextDue")).SingleOrDefault();
+        async Task<string?> PayAsync()
+        {
+            var plan = Assert.Single((await a.GetJsonAsync("/api/planned")).EnumerateArray());
+            return S(await a.PostJsonAsync($"/api/planned/{plan.Id()}/pay", new { dueOn = S(plan, "nextDue"), accountId = account, paidOn = D(Today), amountMinor = 1000 }), "nextDue");
+        }
+        var id = (await a.PostJsonAsync("/api/events", Course(Day(4, 30)))).Id();
+        Task MarkAsync(DateOnly on, string? state) => a.PostAsJsonAsync($"/api/events/{id}/marks", new { on = D(on), state });
+
+        // February is left out before January is paid; March is on the 31st again, not on the 28th.
+        Assert.Equal(D(Day(1, 31)), await DueAsync());
+        await MarkAsync(Day(2, end), "skipped");
+        Assert.Equal(D(Day(3, 31)), await PayAsync());
+        // It takes place after all, so it has to be paid; and left out again.
+        await MarkAsync(Day(2, end), null);
+        Assert.Equal(D(Day(2, end)), await DueAsync());
+        await MarkAsync(Day(2, end), "skipped");
+        Assert.Equal(D(Day(3, 31)), await DueAsync());
+        // It ends earlier than what is due next: nothing more. Longer again: it goes on where it was.
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(Day(3, 1)));
+        Assert.Null(await DueAsync());
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(Day(4, 30)));
+        Assert.Equal(D(Day(3, 31)), await DueAsync());
+        Assert.Equal(D(Day(4, 30)), await PayAsync());
+        // After the last one nothing is due, and a longer series doesn't ask for a paid one again.
+        Assert.Null(await PayAsync());
+        Assert.Null(await DueAsync());
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(null));
+        Assert.Equal(D(Day(5, 31)), await DueAsync());
+    }
 }

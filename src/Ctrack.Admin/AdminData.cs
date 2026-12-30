@@ -168,7 +168,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         return await cmd.ExecuteScalarAsync() switch
         {
             "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
-            "files" => "The latest backup is missing documents because their files are not on the server's disk. After a restore, the files must be restored as well (docs/operations.md).",
+            "files" => "The latest backup is missing documents because their files are not on the server's disk, or were stored with another CTRACK_FILES_KEY than the one in .env (docs/operations.md).",
             "space" => "The server does not have enough free disk space to create a backup.",
             string => "The server could not create the backup; see `docker compose logs backup`.",
             _ => null,

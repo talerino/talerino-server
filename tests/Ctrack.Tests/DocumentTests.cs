@@ -532,4 +532,31 @@ public sealed class DocumentTests : IDisposable
         await Q.Exec(super, null, $"insert into app.user_preferences (user_id, keep_receipts) values ('{ana}', true) on conflict (user_id) do update set keep_receipts = true");
         Assert.True((await a.GetJsonAsync("/api/preferences")).GetProperty("keepReceipts").GetBoolean());
     }
+
+    [Fact]
+    public async Task The_check_of_a_backup_opens_every_document_and_says_when_one_stays_closed()
+    {
+        var vault = new FileVault(new DiskFileStore(_dir), Key);
+        var (one, two) = (await vault.SaveAsync(new MemoryStream(RandomNumberGenerator.GetBytes(200_000)), 1_000_000, default), await vault.SaveAsync(new MemoryStream("SECRET"u8.ToArray()), 1_000_000, default));
+        async Task<(int Code, string Said)> CheckAsync(string key, params StoredFile[] files)
+        {
+            var said = new StringWriter();
+            var lines = string.Concat(files.Select(f => $"{f.Key:N} {Convert.ToHexStringLower(f.WrappedKey)} {f.Bytes}\n"));
+            return (await Ctrack.Migrator.FileCheck.RunAsync(_dir, new StringReader($"{key}\n{lines}"), said, said), said.ToString());
+        }
+        var other = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        Assert.Equal((0, $"Documents opened: 2{Environment.NewLine}"), await CheckAsync(Key, one, two));
+        foreach (var key in new[] { other, "", "x" }) Assert.Equal(1, (await CheckAsync(key, one, two)).Code);
+        Assert.Equal(1, (await CheckAsync(Key, one, two with { Bytes = 7 })).Code);
+        Assert.True(vault.Opens(one.Key, one.WrappedKey));
+        Assert.False(vault.Opens(two.Key, one.WrappedKey)); // another file's key
+        Assert.False(new FileVault(new DiskFileStore(_dir), other).Opens(one.Key, one.WrappedKey));
+
+        // One byte in the last part of the file: its name and size are as before.
+        var path = Stored().Single(p => p.EndsWith(one.Key.ToString("N")));
+        var bytes = await File.ReadAllBytesAsync(path); bytes[^1] ^= 1; await File.WriteAllBytesAsync(path, bytes);
+        var (code, said) = await CheckAsync(Key, one, two);
+        Assert.Equal(1, code);
+        Assert.True(said.Contains("1 documents can't be opened") && !said.Contains(one.Key.ToString("N")));
+    }
 }

@@ -2,7 +2,7 @@
 Summary: A server that shows Talerino to visitors. One click makes an account with sample data for each of them; it is deleted after a set time. How to run one, what visitors can't do, and the sample data.
 Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, sample-second.sql, web/scripts/demo-load.mjs, db/migrations/0051_demo.sql, 0054_demo_household.sql, web/scripts/pictures.mjs, web/src/pages/Login.tsx, web/src/Shell.tsx
 Related: easy-install.md, security-privacy.md, auth.md
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Running one
 
@@ -31,7 +31,7 @@ Once a minute the API deletes accounts whose time is over, with `app.delete_my_a
 
 ## What visitors can't do
 
-`DemoMiddleware` refuses what others could get to see or what costs something: uploading files and receipts (the sample receipt can be corrected and added to the ledger), inviting people, connecting agents, backups, plugins, calendar addresses, notifications, importing files (somebody would take a real bank statement), and everything about signing in. A request can hold 64 KB, and a visitor can make 1000 changes, so that nobody fills the disk. A new function of that kind belongs in its list; `DemoTests` holds examples.
+`DemoMiddleware` refuses what others could get to see or what costs something: uploading files and receipts (the sample receipt can be corrected and added to the ledger), inviting people, connecting agents, backups, plugins, calendar addresses, notifications, importing files (somebody would take a real bank statement), and everything about signing in. Unknown barcodes are not looked up outside. A request can hold 64 KB, and a visitor can make 1000 changes, so that nobody fills the disk. A new function of that kind belongs in its list; `DemoTests` holds examples.
 
 ## Sample data
 

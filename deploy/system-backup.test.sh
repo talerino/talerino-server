@@ -5,7 +5,11 @@ set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 age-keygen -o "$work/key.txt" 2> /dev/null
-sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e 's/^CTRACK_FILES_KEY=.*/CTRACK_FILES_KEY=ci-files-key/' \
+# A document as Talerino stores it (FileVault.cs), made once for this test: "sealed-document", with a key that is used nowhere else.
+files_key=Q8W1aLEtPrho1oKk1RnbfXqg6nwNGdOsfiRw7lvdTe4=
+doc=094ba730-b081-4455-a0b6-de24c3d7fb09 wrapped=016dff4b7c0f5a1c2f7b15bac7175f08bd925494bbcce8be4919272312a8dc60f159317262488331aba6ef926f78562fac23617aca0764e11f118fcbeaf356ff06
+sealed=Q1RGMb0MbijNfu85m5+UhKrylqLQXkmKYTNDoTpdGAvsQRE=
+sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e 's|^CTRACK_FILES_KEY=.*|CTRACK_FILES_KEY=$files_key|' \
     -e 's/^CTRACK_SIGNIN_KEY=.*/CTRACK_SIGNIN_KEY=ci+signin=/' -e 's/^CTRACK_PASSWORD_KEY=.*/CTRACK_PASSWORD_KEY=1:ci+password=/' \
     -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example > .env
 docker compose up -d --quiet-pull --pull missing backup
@@ -13,6 +17,10 @@ db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "
 db -d ctrack -c "insert into app.users (email, display_name) values ('ana@example.com', 'Ana Marked')" > /dev/null
 db -d ctrack_admin -c "create table marked (name text); insert into marked values ('admin')" > /dev/null
 docker run --rm -v ctrack_files:/f busybox sh -c 'mkdir -p /f/ab && echo sealed-document > /f/ab/ab01 && echo x > /f/ab/ab02.part'
+docker run --rm -v ctrack_files:/f busybox sh -c "mkdir -p /f/${doc:0:2} && echo $sealed | base64 -d > /f/${doc:0:2}/${doc//-/}"
+db -d ctrack -c "insert into app.documents (id, owner_id, title) select '$doc', id, 'Paper' from app.users;
+  insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by) select '$doc', 1, 'a.pdf', 'application/pdf', 15, repeat('0', 64), '$doc', decode('$wrapped', 'hex'), id from app.users;
+  insert into app.local_accounts (user_id, email, password_hash) select id, email, 'x' from app.users" > /dev/null
 db -d ctrack -c "insert into app.system_backups default values" > /dev/null
 for i in $(seq 1 60); do
   state=$(db -d ctrack -c "select case when error is not null then 'failed: ' || error when created_at is not null then 'ready' else 'waiting' end from app.system_backups")
@@ -45,21 +53,35 @@ cat "$work/said"; grep -q "It needs server build 107 or newer" "$work/said"
 mkdir "$work/files"; age -d -i "$work/key.txt" "$work/open/files.tar.age" | tar -x -C "$work/files"
 [ "$(cat "$work/files/ab/ab01")" = sealed-document ] && [ ! -e "$work/files/ab/ab02.part" ] || { echo "The documents are not in the copy"; exit 1; }
 [ "$(db -d ctrack -c "select app.files_open()")" = t ] || { echo "Files stay closed after a good backup"; exit 1; }
+docker compose run --rm --no-deps -T backup check-files < /dev/null || { echo "The server's own check of its documents"; exit 1; }
 # The check that people run themselves, with this copy, then with copies that are not whole.
+export TALERINO_IMAGE=ghcr.io/talerino/talerino-server:ci
 bash restore-check.sh "$work/open" "$work/key.txt" | tee "$work/said"
-grep -q "^GOOD" "$work/said" && grep -q "People: 1, accounts: 0" "$work/said"
+grep -q "^GOOD" "$work/said" && grep -q "People: 1, accounts: 0" "$work/said" && grep -q "Documents opened: 1" "$work/said"
 bad() { if bash restore-check.sh "$1" "$work/key.txt" > "$work/said" 2>&1; then cat "$work/said"; echo "A broken copy passed: $2"; exit 1; fi; grep -q "$3" "$work/said" || { cat "$work/said"; echo "Not for the right reason: $2"; exit 1; }; }
 recipient=$(age-keygen -y "$work/key.txt")
 cp -r "$work/open" "$work/cut"; age -d -i "$work/key.txt" "$work/open/ctrack.dump.age" > "$work/whole"; head -c $(($(stat -c %s "$work/whole") / 2)) "$work/whole" | age -r "$recipient" > "$work/cut/ctrack.dump.age"
 bad "$work/cut" "half a dump" "cannot be restored completely"
 cp -r "$work/open" "$work/less"; rm "$work/less/files.tar.age"
 bad "$work/less" "no documents" "is missing"
+# Everything is there, but the documents or the passwords could never be opened again.
+for part in files.key.age signin.keys.age; do cp -r "$work/open" "$work/no-$part"; rm "$work/no-$part/$part"; bad "$work/no-$part" "without $part" "$part is missing"; done
+cp -r "$work/open" "$work/other"; openssl rand -base64 32 | age -r "$recipient" > "$work/other/files.key.age"
+bad "$work/other" "another key for the documents" "cannot all be opened"
 # A document that the database knows, but whose file is not there.
 db -d ctrack -c "insert into app.documents (id, owner_id, title) select 'd0000000-0000-0000-0000-000000000001', id, 'Lost' from app.users" > /dev/null
 db -d ctrack -c "insert into app.document_versions (document_id, no, file_name, content_type, bytes, sha256, storage_key, wrapped_key, created_by) select 'd0000000-0000-0000-0000-000000000001', 1, 'a.pdf', 'application/pdf', 1, repeat('0', 64), 'ee000000-0000-0000-0000-000000000001', '\x00', id from app.users" > /dev/null
 cp -r "$work/open" "$work/lost"; docker compose exec -T postgres pg_dump -U postgres -Fc ctrack | age -r "$recipient" > "$work/lost/ctrack.dump.age"
 bad "$work/lost" "a document without its file" "1 documents that the database knows"
-db -d ctrack -c "delete from app.documents" > /dev/null
+if docker compose run --rm --no-deps -T backup check-files < /dev/null > /dev/null 2>&1; then echo "The nightly backup would call this complete"; exit 1; fi
+db -d ctrack -c "delete from app.documents where title = 'Lost'" > /dev/null
+
+# The server got another key in .env: it says that the copy lacks the documents, although every file is there.
+sed -i "s|^CTRACK_FILES_KEY=.*|CTRACK_FILES_KEY=$(openssl rand -base64 32)|" .env
+docker compose up -d backup > /dev/null 2>&1
+db -d ctrack -c "delete from app.system_backups; insert into app.system_backups default values" > /dev/null
+for i in $(seq 1 60); do lacks=$(db -d ctrack -c "select missing_files || ' ' || with_files from app.system_backups where finished_at is not null"); [ -z "$lacks" ] || break; sleep 2; done
+[ "$lacks" = "1 false" ] || { echo "Expected one document to be missing, got '$lacks'"; exit 1; }
 
 # Without a valid key there is no copy, readable or not.
 sed -i 's/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=/' .env

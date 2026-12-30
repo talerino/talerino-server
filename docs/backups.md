@@ -2,7 +2,7 @@
 Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Agent - Backup) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
 Code: db/migrations/0019_backups.sql, src/Ctrack.BackupAgent, src/Ctrack.AgentBase, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
-Last updated: 2026-12-23
+Last updated: 2026-12-31
 
 ## Data
 
@@ -61,7 +61,7 @@ Loading a copy back into Talerino is not possible yet.
 
 **Who can do what.** The backup service is the only one with the superuser's password (a role that may only read would do; it can't be made by a migration); it has no port and no internet. The API can't make or open a copy. The admin console can pair a program and start a backup, but gets encrypted data only: the key is in `.env`, not in the database, so nobody can swap it from the console. `ctrack_admin` sees the rows without an owner, never users' own backups.
 
-**Documents** are a third part, `files.tar.age`. Inside they are encrypted once more, as they lie on the disk: their keys are in the dump, and the key to those, the server's `CTRACK_FILES_KEY`, is the fourth part, `files.key.age`. The keys for signing in are the fifth, `signin.keys.age`. So whoever has a copy and the recovery key can open everything; without the recovery key nobody can open anything. A copy that lacks files the database knows says so in the console (`system_backups.missing_files`) and doesn't switch on uploads.
+**Documents** are a third part, `files.tar.age`. Inside they are encrypted once more, as they lie on the disk: their keys are in the dump, and the key to those, the server's `CTRACK_FILES_KEY`, is the fourth part, `files.key.age`. The keys for signing in are the fifth, `signin.keys.age`. So whoever has a copy and the recovery key can open everything; without the recovery key nobody can open anything. A copy that lacks files the database knows, or documents that were stored with another key than the one that goes along, says so in the console (`system_backups.missing_files`) and doesn't switch on uploads.
 
 **The manifest** is the last part, `manifest.json.age`: format, the server's build, the state of the database (versions.md).
 

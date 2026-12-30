@@ -2,7 +2,7 @@
 Summary: Running ctrack after installation: routine checks, logs, monitoring, updates and rollback, backups and restores, rotating secrets, and what to do when something goes wrong (server down, disk full, lost keys, suspected break-in).
 Code: deploy/ (docker-compose.yml, backup.sh, Caddyfile), .github/workflows/release.yml, .github/workflows/security-live.yml
 Related: install.md, deployment.md, server-hardening.md, tls-and-dns.md, admin.md
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 All commands run on the server as `deploy` in `/opt/ctrack` unless noted.
 
@@ -105,7 +105,7 @@ Then on the server:
 
 Is the nightly backup installed? `crontab -l` as `deploy` must show a line with `backup.sh`; `tail backup.log` tells how it went. (`finish-setup.sh` from before 2026-12-23 could leave the crontab empty.)
 
-What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, the documents and a manifest (versions.md), encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. The server holds only the public half of the key: it can write backups but never read them.
+What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, the documents and a manifest (versions.md), encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. At the end it checks that the server could open its documents with the key in `.env`; if not, it says that the backup is **NOT complete** and ends with an error, although the copy is kept. The server holds only the public half of the key: it can write backups but never read them.
 
 Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep `.env` in your password manager: the passwords in it must match a restored database.
 
@@ -116,9 +116,9 @@ rclone copy <remote>:<bucket>/ctrack ./restore --include "*-<stamp>.*.age"
 bash deploy/restore-check.sh ./restore ctrack-backup-key.txt
 ```
 
-From a copy of the repository, with Docker and `age`. For a copy of the backup program unpack its `.tar` into a folder and name that one. The script restores both databases into a throw-away PostgreSQL with the real roles, ends at the first error, looks at the data as the app does, and checks that every document the database knows is in the backup. Only **GOOD** at the end counts. The newest entry should be from the day before the backup. Write the date of the test in issue #13 or your notes.
+From a copy of the repository, with Docker and `age`. For a copy of the backup program unpack its `.tar` into a folder and name that one. The script restores both databases into a throw-away PostgreSQL with the real roles, ends at the first error, looks at the data as the app does, and opens every document of the backup to its end, with the key that is in it. It also stops when the keys for signing in are missing although somebody needs them. For the documents it uses Talerino's image (`TALERINO_IMAGE` names another than the newest), without a network. Only **GOOD** at the end counts. The newest entry should be from the day before the backup. Write the date of the test in your notes.
 
-It doesn't open a document or sign anybody in. Once a year put a backup on a second machine with your `.env` (Real restore below, or easy-install.md), sign in, compare a balance you know and open a document.
+It doesn't sign anybody in. Once a year put a backup on a second machine with your `.env` (Real restore below, or easy-install.md), sign in, compare a balance you know and open a document.
 
 ### Real restore
 

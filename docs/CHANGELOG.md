@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **If you run a server:** backups prove more. `deploy/restore-check.sh` opens every document and stops when a key is missing; the nightly backup and the console say when documents couldn't be brought back. Please run the check again with your newest backup.
+- Events with an expected cost: a date that is left out or after the last repetition is no longer due.
+- A shared forecast that starts from real figures takes them only from accounts shared with the same community.
+- More than 20 reminders at the same time all arrive.
+- Cost centres, forecasts and instalments: small corrections, such as a request that is sent twice no longer undoing a later change.
 - Installing and updating try again when a download is refused for a moment.
 - **If you run a server:** Talerino is one image now, `talerino-server`, instead of five, and the web app is in it. Updating works as before; settings and data stay. The folder `web` beside the stack file is removed.
 - Demo server: the sample receipt can be added to the ledger.

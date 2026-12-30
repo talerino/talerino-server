@@ -364,7 +364,7 @@ public static class Endpoints
             saved.Parameters.Add(new NpgsqlParameter("note", NpgsqlDbType.Text) { Value = (object?)body.Note?.Trim() ?? DBNull.Value });
             saved.Parameters.Add(new NpgsqlParameter("tags", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = body.Tags ?? [] });
             var same = await saved.ExecuteScalarAsync();
-            if (same is true) await BelongsAsync(conn, tx, body.Id!.Value, body.CostCentres, body.Project, body.Event);
+            // What it belongs to was saved in the same step as the entry, and may have been changed since: an answer that is asked for again changes nothing.
             return same switch
             {
                 true => Results.Ok(new { id = body.Id }),

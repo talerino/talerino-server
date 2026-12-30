@@ -116,6 +116,7 @@ public class ForecastTests
         Assert.Equal((0, 127), (made.GetProperty("skipped").GetProperty("incomeMinor").GetInt64(), made.GetProperty("skipped").GetProperty("expenseMinor").GetInt64()));
         // Budgets never had a currency; they were shown in the default one.
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/forecasts", new { name = "x", currency = "USD", start = Month(0), months = 6, parts = 2, from = "budgets" })).StatusCode);
+        Assert.DoesNotContain((await c.GetJsonAsync("/api/forecasts")).EnumerateArray(), f => f.GetProperty("name").GetString() == "x"); // refused means nothing was saved
         var budgets = Assert.Single(await RowsAsync(new { name = "B", currency = "EUR", start = Month(0), months = 6, parts = 2, accountIds = new[] { account }, from = "budgets" }));
         Assert.Equal([4500, 4500], budgets.Amounts);
         var first = (await c.GetJsonAsync("/api/forecasts")).EnumerateArray().Single(f => f.GetProperty("name").GetString() == "A").Id();
@@ -173,6 +174,18 @@ public class ForecastTests
         var (open, own_) = (await PlannedAsync(home), await PlannedAsync(null));
         Assert.Equal([100], open);
         Assert.Equal([40, 100], own_);
+
+        // Bor may see Ana's joint account through their household. In a plan he shares with somebody else it has no place; in his own it has.
+        var (bor, tom) = (await api.UserAsync("bor"), await api.UserAsync("tom"));
+        var b = api.As(bor);
+        await Q.Exec(super, null, $"insert into app.account_members (account_id, user_id, role) values ('{joint}', '{bor}', 'viewer')");
+        var club = (await b.PostJsonAsync("/api/communities", new { name = "Club" })).Id();
+        await Q.Exec(super, null, $"insert into app.community_members (community_id, user_id, role) values ('{club}', '{tom}', 'viewer'), ('{home}', '{bor}', 'viewer')");
+        async Task<JsonElement> BorsAsync(Guid? community) => await b.PostJsonAsync("/api/forecasts", new { name = "Bor's", currency = "EUR", start = Month(1), months = 1, parts = 1, accountIds = new[] { joint }, from = "actual", communityId = community });
+        var shared = await BorsAsync(club);
+        Assert.Empty((await api.As(tom).GetJsonAsync($"/api/forecasts/{shared.Id()}")).GetProperty("rows").EnumerateArray());
+        Assert.Equal(140, shared.GetProperty("skipped").GetProperty("expenseMinor").GetInt64()); // told to him, who sees it anyway
+        Assert.Single((await b.GetJsonAsync($"/api/forecasts/{(await BorsAsync(null)).Id()}")).GetProperty("rows").EnumerateArray());
 
         // A viewer changes nothing; a stranger finds nothing.
         var row = hers.GetProperty("rows")[0].Id();

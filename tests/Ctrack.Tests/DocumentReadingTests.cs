@@ -175,6 +175,14 @@ public sealed class DocumentReadingTests : IDisposable
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(app, ana, sql))).SqlState);
         foreach (var sql in new[] { "select * from app.document_readings", $"select * from app.agent_document('{hers}', '{secretVersion}')", "select * from app.agent_document_words(null)" })
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(admin, null, sql))).SqlState);
+
+        // Two answers at the same moment: one counts, the other is refused, and the first one's words stay.
+        var (_, twiceVersion) = await StoreAsync(l, "twice.pdf");
+        var (twice, twiceAgent) = await PairAsync(api, l);
+        await ChooseAsync(l, twice, all: true);
+        Assert.Equal(twiceVersion, await NextAsync(twiceAgent));
+        var both = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Q.Scalar<bool>(api.Db.ConnectionString("super"), null, $"select app.agent_submit_document('{twice}', '{twiceVersion}', null, null, null)")));
+        Assert.Single(both, x => x);
     }
 
     [Fact]

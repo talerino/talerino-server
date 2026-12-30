@@ -4,17 +4,17 @@
 # Usage: restore-check.sh <folder with the .age files> <file with the recovery key> [stamp]
 #   The files of deploy/backup.sh (ctrack-<stamp>.dump.age and the others of that night; without a stamp the newest),
 #   or an unpacked copy of the backup program (ctrack.dump.age and the others).
-# Needs docker, age and tar. Prints counts and dates, no names or amounts.
+# Needs docker, age and tar, and Talerino's image to open the documents: the newest, or TALERINO_IMAGE. Prints counts and dates, no names or amounts.
 set -euo pipefail
 stop() { echo "NOT GOOD: $*" >&2; exit 1; }
 [ $# -ge 2 ] || { sed -n '5,8s/^# \{0,1\}//p' "$0"; exit 2; }
 folder=$(cd "$1" && pwd); key=$(realpath "$2"); here=$(cd "$(dirname "$0")" && pwd)
 [ -f "$here/postgres/init-roles.sh" ] || stop "postgres/init-roles.sh must lie beside this script, as in the repository"
-if [ -f "$folder/ctrack.dump.age" ]; then main=ctrack.dump.age admin=ctrack_admin.dump.age files=files.tar.age
+if [ -f "$folder/ctrack.dump.age" ]; then main=ctrack.dump.age admin=ctrack_admin.dump.age files=files.tar.age files_key=files.key.age signin=signin.keys.age
 else
   stamp=${3:-$(find "$folder" -maxdepth 1 -name 'ctrack-*.dump.age' | sed 's/.*ctrack-\(.*\)\.dump\.age$/\1/' | sort | tail -n 1)}
   [ -n "$stamp" ] || stop "there is no ctrack-….dump.age in $folder"
-  main=ctrack-$stamp.dump.age admin=ctrack_admin-$stamp.dump.age files=files-$stamp.tar.age
+  main=ctrack-$stamp.dump.age admin=ctrack_admin-$stamp.dump.age files=files-$stamp.tar.age files_key=files-$stamp.key.age signin=signin-$stamp.keys.age
 fi
 for f in "$main" "$admin" "$files"; do [ -f "$folder/$f" ] || stop "$f is missing; the backup is not complete"; done
 
@@ -52,6 +52,28 @@ age -d -i "$key" "$folder/$files" | tar -t | sed -n 's#^\(\./\)\{0,1\}[0-9a-f]\{
 ask ctrack -c "select distinct replace(storage_key::text, '-', '') from app.document_versions where store = 'disk'" | sed '/^$/d' | sort > "$work/known"
 missing=$(comm -13 "$work/there" "$work/known" | wc -l)
 [ "$missing" = 0 ] || stop "$missing documents that the database knows are not in the backup"
+
+# A file that is there is not yet a document that can be read: each one is opened to the end, with the key from this backup.
+if [ -s "$work/known" ]; then
+  echo "Opening every document"
+  [ -f "$folder/$files_key" ] || stop "$files_key is missing. Without it nobody can open the documents, unless you still have the CTRACK_FILES_KEY of that server"
+  mkdir "$work/files"; age -d -i "$key" "$folder/$files" | tar -x -C "$work/files" || stop "$files cannot be unpacked"
+  # The program in the image is not root, and the folder is only yours.
+  chmod 755 "$work"; chmod -R a+rX "$work/files"
+  { age -d -i "$key" "$folder/$files_key" | tr -d '\r\n'; echo
+    ask ctrack -F ' ' -c "select replace(storage_key::text, '-', ''), encode(wrapped_key, 'hex'), bytes from app.document_versions where store = 'disk'"; } \
+    | docker run --rm -i --network none -v "$work/files:/files:ro" "${TALERINO_IMAGE:-ghcr.io/talerino/talerino-server:latest}" migrator check-files /files \
+    || stop "the documents cannot all be opened with the key in this backup"
+fi
+
+# Passwords, second factors and the secrets of sign-in methods open only with the server's own keys.
+needed=$(ask ctrack -c "select exists (select 1 from app.local_accounts) or exists (select 1 from app.sign_in_methods where has_secret)")
+if [ "$needed" = t ]; then
+  [ -f "$folder/$signin" ] || stop "$signin is missing. Without it nobody can sign in with a password, unless you still have the .env of that server"
+  keys=$(age -d -i "$key" "$folder/$signin") || stop "$signin cannot be opened with this key"
+  for name in CTRACK_SIGNIN_KEY CTRACK_PASSWORD_KEY; do grep -q "^$name=." <<< "$keys" || stop "$name is not in $signin"; done
+  unset keys
+fi
 
 ask ctrack -F ' ' -c "select 'People: ' || (select count(*) from app.users) || ', accounts: ' || (select count(*) from app.accounts) || ', entries: ' || (select count(*) from app.entries)
   || ', newest from ' || coalesce((select to_char(max(created_at), 'YYYY-MM-DD HH24:MI') from app.entries), 'never') || ' UTC, documents: ' || (select count(*) from app.document_versions)

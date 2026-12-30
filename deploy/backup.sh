@@ -51,4 +51,6 @@ rclone copy "$out" "$BACKUP_RCLONE_REMOTE" --include "*-$stamp.*.age"
 find "$out" -name '*.age' -mtime +30 -delete
 find "$out" -name '*.new' -mtime +1 -delete
 rclone delete "$BACKUP_RCLONE_REMOTE" --min-age 30d
+# Last, so that a copy is kept in any case; but one that can't bring the documents back is not called good.
+docker compose run --rm --no-deps -T backup check-files < /dev/null || { echo "backup $stamp was made, but it is NOT complete: see above" >&2; exit 1; }
 echo "backup $stamp done"

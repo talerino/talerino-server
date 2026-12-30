@@ -8,7 +8,7 @@ fail() { echo "FAILED: $1" >&2; exit 1; }
 mkdir bin stack; cp "$here/backup.sh" stack/
 cat > bin/docker <<'X'
 #!/usr/bin/env bash
-case "$*" in *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
+case "$*" in *check-files*) [ -z "${UNREADABLE:-}" ] ;; *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
 X
 printf '#!/usr/bin/env bash\necho "for $2"; cat\n' > bin/age
 printf '#!/usr/bin/env bash\necho "$*" >> "$LOG"; [ -z "${OFFSITE_FAILS:-}" ]\n' > bin/rclone
@@ -39,6 +39,8 @@ backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 grep -F ' offsite:bucket/ctrack --include' "$LOG" > /dev/null || fail "the wrong place"
 if backup DUMP_DIES=1; then fail "a dump that broke off counted"; fi
 [ -z "$(find "$BACKUP_DIR" -name '*.age')" ] || fail "a broken dump has a backup's name"
+if backup UNREADABLE=1; then fail "documents that can't be opened again, and it said done"; fi
+grep -F "NOT complete" said > /dev/null && grep -F " offsite:bucket/ctrack --include" "$LOG" > /dev/null || fail "an incomplete copy is still a copy, and has to be said"
 if backup OFFSITE_FAILS=1; then fail "a copy that didn't arrive counted"; fi
 if grep -F delete "$LOG" > /dev/null; then fail "older copies were deleted without a new one"; fi
 sed -i '/BACKUP_AGE_RECIPIENT/d' stack/.env

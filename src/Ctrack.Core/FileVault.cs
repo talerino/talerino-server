@@ -125,6 +125,14 @@ public sealed class FileVault
     /// <summary>Whether a file was stored with the key this server has now.</summary>
     public bool HasKeyFor(ReadOnlySpan<byte> wrapped) => _key is not null && wrapped.Length > KeyIdSize && wrapped.Slice(1, KeyIdSize).SequenceEqual(KeyId(_key));
 
+    /// <summary>Whether this server's key really opens this file's own key. The file itself isn't looked at.</summary>
+    public bool Opens(Guid id, byte[] wrapped)
+    {
+        if (_key is null) return false;
+        try { CryptographicOperations.ZeroMemory(Unwrap(_key, wrapped, id)); return true; }
+        catch (FileUnreadableException) { return false; }
+    }
+
     public async Task<StoredFile> SaveAsync(Stream content, long maxBytes, CancellationToken ct)
     {
         var master = _key ?? throw new InvalidOperationException("Files:Key is not set");

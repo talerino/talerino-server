@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -173,6 +174,20 @@ public sealed class CostCentreTests
         var row = (await LookAsync(h.B, h.Centre)).GetProperty("entries")[0];
         Assert.Equal((2_000L, "ana", false, true), (row.GetProperty("minor").GetInt64(), row.GetProperty("paidBy").GetString(), row.GetProperty("part").GetBoolean(), row.GetProperty("detailsHidden").GetBoolean()));
         Assert.True((await LookAsync(h.A, h.Centre)).GetProperty("entries")[0].GetProperty("part").GetBoolean());
+        // Nor where the parts of one payment are asked for, nor in a backup of the other one, whose cost centre it is.
+        Assert.Equal(JsonValueKind.Null, (await h.B.GetJsonAsync($"/api/entries/{gift}/cost-centres"))[0].GetProperty("amountMinor").ValueKind);
+        Assert.Equal(2_000, (await h.A.GetJsonAsync($"/api/entries/{gift}/cost-centres"))[0].GetProperty("amountMinor").GetInt64());
+        async Task<string> CopiedAsync(Guid who)
+        {
+            var (file, _) = await Ctrack.Api.ExportEndpoints.CreateAsync(h.Api.Services.GetRequiredService<Ctrack.Core.Db>(), h.Api.Services.GetRequiredService<Ctrack.Core.FileVault>(), who, false, raw: true, (_, _) => Task.CompletedTask, default);
+            using var zip = new System.IO.Compression.ZipArchive(file);
+            using var r = new StreamReader(zip.GetEntry("restore/cost_centre_entries.jsonl")!.Open());
+            return await r.ReadToEndAsync();
+        }
+        Assert.Contains("amount_minor", await CopiedAsync(h.Ana));
+        await Q.Exec(h.Super, null, $"update app.cost_centres set owner_id = '{h.Bor}' where id = '{h.Centre}'");
+        Assert.True(await CopiedAsync(h.Bor) is var copied && copied.Contains(gift.ToString()) && !copied.Contains("amount_minor"));
+        await Q.Exec(h.Super, null, $"update app.cost_centres set owner_id = '{h.Ana}' where id = '{h.Centre}'");
 
         // Who only looks on changes nothing; nobody counts somebody else's payment; a stranger sees nothing.
         var evas = (await h.E.PostJsonAsync("/api/accounts", new { name = "Eva's", currency = "EUR" })).Id();
