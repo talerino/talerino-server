@@ -22,7 +22,7 @@ if TALERINO_ADDRESS=localhost TALERINO_EMAIL=nobody TALERINO_NAME=x run > "$work
 echo "== says why the files don't come"
 while IFS='|' read -r says expected; do
   if PULL_SAYS=$says TALERINO_ADDRESS=localhost TALERINO_EMAIL=a@example.com TALERINO_NAME=x run > "$work/out" 2>&1; then fail "$says"; fi
-  grep -q "$expected" "$work/out" || fail "$says is not explained"; [ ! -e "$at/.env" ]
+  grep -q "$expected" "$work/out" || { cat "$work/out"; fail "$says is not explained"; }; [ ! -e "$at/.env" ]
 done <<'END'
 Error response from daemon: denied|docker logout ghcr.io
 Error response from daemon: Head "https://ghcr.io/v2/x": unauthorized|docker logout ghcr.io
