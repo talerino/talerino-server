@@ -11,7 +11,11 @@ fail() { echo "FAILED: $*"; exit 1; }
 echo "== what is published"
 box=$(docker create ghcr.io/talerino/ctrack-setup:latest none); docker cp -q "$box:/setup" "$work/published"; docker rm "$box" > /dev/null
 echo "build $(cat "$work/published/version")"
-TALERINO_ADDRESS=localhost TALERINO_EMAIL=ana@example.com TALERINO_NAME="Ana Demo" bash "$work/published/install.sh" "$at" < /dev/null | tee "$work/out"
+# Again when ghcr.io refuses a download in the middle, as a person would.
+for try in 1 2 3 4 5; do
+  if TALERINO_ADDRESS=localhost TALERINO_EMAIL=ana@example.com TALERINO_NAME="Ana Demo" bash "$work/published/install.sh" "$at" < /dev/null | tee "$work/out"; then break; fi
+  [ "$try" -lt 5 ] || fail "the published version can't be installed"; sleep 20
+done
 token=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' "$work/out" | head -n 1); token=${token#*#}; [ -n "$token" ] || fail "no link"
 jar="$work/jar"
 send() { curl -kfsS -b "$jar" -c "$jar" -H 'X-Ctrack-Csrf: 1' -H 'Content-Type: application/json' -d "$2" "https://localhost$1"; }

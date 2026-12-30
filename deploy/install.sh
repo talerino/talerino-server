@@ -61,7 +61,8 @@ fi
 # ---------- the files of one version ----------
 image=ghcr.io/talerino/ctrack-setup:${TALERINO_VERSION:-latest}
 say "Fetching Talerino"
-if ! said=$(docker pull -q "$image" 2>&1); then
+# Twice, because ghcr.io now and then refuses what it gives out a moment later.
+if ! said=$(docker pull -q "$image" 2>&1 || { sleep 3; docker pull -q "$image" 2>&1; }); then
   case "$said" in
     *denied*|*nauthorized*) stop "ghcr.io refuses to give out the files." "If this computer was signed in there once, that may have expired: docker logout ghcr.io, then try again." "Otherwise the mistake is ours: https://github.com/talerino/talerino-server/issues";;
     *"no matching manifest"*) stop "This version doesn't exist for this kind of processor ($(uname -m)). Try a newer one.";;

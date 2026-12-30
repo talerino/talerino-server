@@ -56,5 +56,6 @@ grep -Fxq "compose --profile plugins up -d --no-start --no-deps plugin-a plugin-
 for broken in "ps --services" "config --services"; do
   if env BROKEN="$broken" RUNNING=plugin-a KNOWN=plugin-a bash "$t/stack/start-stack.sh" > /dev/null 2>&1; then fail "a good release although Docker failed at: $broken"; fi
 done
+if env CTRACK_RETRY_SECONDS=0 BROKEN="plugins pull" RUNNING= KNOWN= bash "$t/stack/start-stack.sh" > /dev/null 2>&1; then fail "a good release without its images"; fi
 run RUNNING= KNOWN=; if grep -Eq "no-start| start " "$LOG"; then fail "nothing to do without plugins"; fi
 echo ok
