@@ -91,6 +91,49 @@ public sealed class PrepareTests : IDisposable
         Assert.Contains("can't be looked at", _said);
     }
 
+    /// <summary>What is kept may be damaged: a line gone, a value gone, the file emptied or cut off. Then nothing is made anew and nothing is changed.</summary>
+    [Fact]
+    public void Kept_keys_that_are_not_whole_stop_everything()
+    {
+        Run();
+        Used();
+        var file = Path.Combine(_root, "keys", "all", "keys.env");
+        var whole = File.ReadAllText(file);
+        var api = At("api/env");
+        void Broken(string text, string says)
+        {
+            File.WriteAllText(file, text);
+            Assert.Equal(1, Run());
+            Assert.Contains(says, _said);
+            Assert.Equal(text, File.ReadAllText(file));
+            Assert.Equal(api, At("api/env"));
+        }
+        foreach (var name in Prepare.Names)
+        {
+            var line = whole.Split('\n').Single(l => l.StartsWith(name + "=", StringComparison.Ordinal));
+            Broken(whole.Replace(line + "\n", "", StringComparison.Ordinal), name);
+            Broken(whole.Replace(line, name + "=", StringComparison.Ordinal), name);
+        }
+        Broken("", "There is a database already");
+        Broken(whole[..(whole.Length / 2)], "There is a database already");
+        File.WriteAllText(file, whole);
+        Assert.Equal(0, Run());
+    }
+
+    [Fact]
+    public async Task Two_at_the_same_moment_make_one_set_of_keys()
+    {
+        var both = Enumerable.Range(0, 6).Select(_ => Task.Run(() =>
+        {
+            var said = new StringWriter();
+            var code = new Prepare(Path.Combine(_root, "keys"), Path.Combine(_root, "db"), Path.Combine(AppContext.BaseDirectory, "stack"), _ => null, said, said).Run([]);
+            return (code, Made: said.ToString().Contains("were made", StringComparison.Ordinal));
+        }));
+        var all = await Task.WhenAll(both);
+        Assert.All(all, x => Assert.Equal(0, x.code));
+        Assert.Single(all, x => x.Made);
+    }
+
     [Fact]
     public void A_server_from_before_goes_on_with_what_stands_in_its_env()
     {
@@ -110,7 +153,12 @@ public sealed class PrepareTests : IDisposable
         _env["CTRACK_OWNER_PASSWORD"] = "another";
         Assert.Equal(0, Run());
         Assert.Equal("another", Password("migrator", "CTRACK_MIGRATOR_CS"));
-        Assert.Contains(before, At("all/keys.env.before"));
+        Assert.Contains("Taken from .env in place of what was kept: CTRACK_OWNER_PASSWORD.", _said);
+        Assert.DoesNotContain("another", _said);
+        // After another change the first is still there.
+        _env["CTRACK_OWNER_PASSWORD"] = "a third";
+        Assert.Equal(0, Run());
+        Assert.Contains(Directory.GetFiles(Path.Combine(_root, "keys", "all"), "keys.env.before-*"), f => File.ReadAllText(f).Contains(before, StringComparison.Ordinal));
         // The file of the plugin counts, whenever it comes; anything else is refused.
         var other = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         Assert.Equal(0, Run(other, ["import-plugin-key", "bank"]));

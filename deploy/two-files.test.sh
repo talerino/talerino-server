@@ -35,6 +35,14 @@ up; docker compose restart > /dev/null 2>&1; works "after a restart"
 [ "$(keys)" = "$kept" ] || fail "the keys changed"
 docker compose down > /dev/null 2>&1; up; works "after down and up"
 
+echo "== damaged keys are said, not replaced"
+docker compose down > /dev/null 2>&1
+at() { docker run --rm -v ctrack_keys:/k busybox sh -c "$1"; }
+at 'cp -p /k/keys.env /k/whole; sed -i "/^CTRACK_FILES_KEY=/d" /k/keys.env'
+if up > "$work/out" 2>&1; then fail "started with a new key for old documents"; fi
+docker compose logs prepare | grep -q "not all here: CTRACK_FILES_KEY" || fail "it doesn't say which"
+docker compose down > /dev/null 2>&1; at 'mv /k/whole /k/keys.env'; up; works "with the whole file again"
+
 echo "== lost keys are said, not replaced"
 docker compose down > /dev/null 2>&1; docker volume rm ctrack_keys > /dev/null
 if up > "$work/out" 2>&1; then fail "started with new keys for old data"; fi

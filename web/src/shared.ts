@@ -2,13 +2,14 @@
 const SHELF = "ctrack-shared";
 
 export function registerWorker(): void {
+  void dropOld().catch(() => undefined);
   if ("serviceWorker" in navigator && import.meta.env.PROD) void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
 }
 
 let taking: Promise<unknown> = Promise.resolve();
 
 /**
- * Takes the shared files off the shelf, oldest first. What was left there for more than a day is thrown away.
+ * Takes the shared files off the shelf, oldest first. What was left there for more than an hour is thrown away.
  * One call after the other: two at the same moment would both get the files, and a receipt would arrive twice.
  */
 export function takeShared(): Promise<File[]> {
@@ -17,14 +18,23 @@ export function takeShared(): Promise<File[]> {
   return mine;
 }
 
+const HOUR = 3_600_000;
+const sharedAt = (key: Request) => parseInt(new URL(key.url).pathname.split("/").pop() ?? "", 10);
+
+/** Every time the app opens, also before signing in: what somebody shared and never came back for doesn't stay on the device. */
+async function dropOld(): Promise<void> {
+  if (!("caches" in window) || !(await caches.has(SHELF))) return;
+  const shelf = await caches.open(SHELF);
+  for (const key of await shelf.keys()) if (!(Date.now() - sharedAt(key) < HOUR)) await shelf.delete(key);
+}
+
 async function take(): Promise<File[]> {
   if (!("caches" in window) || !(await caches.has(SHELF))) return [];
   const shelf = await caches.open(SHELF);
   const files: File[] = [];
   for (const key of await shelf.keys()) {
     const answer = await shelf.match(key);
-    const at = parseInt(new URL(key.url).pathname.split("/").pop() ?? "", 10);
-    if (answer && Date.now() - at < 86_400_000) files.push(new File([await answer.blob()], decodeURIComponent(answer.headers.get("X-Name") ?? "shared"), { type: answer.headers.get("Content-Type") ?? "" }));
+    if (answer && Date.now() - sharedAt(key) < HOUR) files.push(new File([await answer.blob()], decodeURIComponent(answer.headers.get("X-Name") ?? "shared"), { type: answer.headers.get("Content-Type") ?? "" }));
   }
   await dropShared();
   return files;

@@ -11,17 +11,20 @@ setting() {
   [ -n "$v" ] || { echo "$1 is not set in $PWD/.env; no backup was made" >&2; return 1; }
   printf '%s' "$v"
 }
-# A password or key: from .env, or from where a newer installation keeps them ("prepare" in docker-compose.yml).
-kept=
+# A key: the one that the server uses, which "prepare" keeps (docker-compose.yml); while it can't say, the one in .env.
 key() {
   local v
-  if v=$(setting "$1" 2> /dev/null); then printf '%s' "$v"; return; fi
-  v=$(sed -n "s/^$1=//p" <<< "$kept"); [ -n "$v" ] && printf '%s' "$v"
+  v=$(sed -n -e "s/^$1=//p" <<< "$kept" | sed -e "s/^'\(.*\)'\$/\1/")
+  if [ -n "$v" ]; then printf '%s' "$v"; else setting "$1" 2> /dev/null; fi
 }
 BACKUP_AGE_RECIPIENT=$(setting BACKUP_AGE_RECIPIENT)
 BACKUP_RCLONE_REMOTE=$(setting BACKUP_RCLONE_REMOTE)
 
-if ! setting CTRACK_SIGNIN_KEY > /dev/null 2>&1; then kept=$(docker compose run --rm --no-deps -T prepare show-keys < /dev/null) || { echo "The keys can't be read; no backup was made" >&2; exit 1; }; fi
+# All three before anything else: a copy without them can't bring back the documents, or lets nobody sign in, and must not look like a good one.
+kept=$(docker compose run --rm --no-deps -T prepare show-keys < /dev/null) || kept=
+for name in CTRACK_FILES_KEY CTRACK_SIGNIN_KEY CTRACK_PASSWORD_KEY; do
+  key "$name" > /dev/null || { echo "$name is neither kept by the server nor in $PWD/.env; no backup was made" >&2; exit 1; }
+done
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="${BACKUP_DIR:-/var/backups/ctrack}"
@@ -42,15 +45,11 @@ done
 docker compose exec -T api sh -c 'tar -C /data/files --exclude="*.part" -cf - . || [ $? = 1 ]' | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.tar.age.new"
 mv "$out/files-$stamp.tar.age.new" "$out/files-$stamp.tar.age"
 keep null
-if key=$(key CTRACK_FILES_KEY); then
-  printf '%s\n' "$key" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.key.age.new"
-  mv "$out/files-$stamp.key.age.new" "$out/files-$stamp.key.age"
-fi
-# The keys for signing in, as they stand in .env: without them nobody's password or second factor works after a restore.
-if key=$(key CTRACK_SIGNIN_KEY) && passwords=$(key CTRACK_PASSWORD_KEY); then
-  printf 'CTRACK_SIGNIN_KEY=%s\nCTRACK_PASSWORD_KEY=%s\n' "$key" "$passwords" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/signin-$stamp.keys.age.new"
-  mv "$out/signin-$stamp.keys.age.new" "$out/signin-$stamp.keys.age"
-fi
+printf '%s\n' "$(key CTRACK_FILES_KEY)" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/files-$stamp.key.age.new"
+mv "$out/files-$stamp.key.age.new" "$out/files-$stamp.key.age"
+# The keys for signing in, as .env takes them: without them nobody's password or second factor works after a restore.
+printf 'CTRACK_SIGNIN_KEY=%s\nCTRACK_PASSWORD_KEY=%s\n' "$(key CTRACK_SIGNIN_KEY)" "$(key CTRACK_PASSWORD_KEY)" | age -r "$BACKUP_AGE_RECIPIENT" > "$out/signin-$stamp.keys.age.new"
+mv "$out/signin-$stamp.keys.age.new" "$out/signin-$stamp.keys.age"
 
 # What is needed to put it back: which server and database it is from.
 docker compose run --rm --no-deps -T migrator manifest < /dev/null | age -r "$BACKUP_AGE_RECIPIENT" > "$out/manifest-$stamp.json.age.new"

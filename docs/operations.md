@@ -79,7 +79,7 @@ The first needs curl and openssl, and nmap for the open ports. The second writes
 
 ### Undo an update
 
-Before an update changes the database, the migrator copies it to the volume `updates` on the same server: the newest three, for at most 30 days. It isn't a backup: it is lost with the server. If there is no room for it, the update doesn't start and nothing is changed.
+Before an update changes the database, the migrator copies it to the volume `updates` on the same server: the newest three, for at most 30 days. It isn't a backup: it is lost with the server. If there is no room for it, or `docker-compose.yml` is from another version and has no place for it, the update doesn't start and nothing is changed.
 
 An earlier version normally works with the newer database (above), so this is only for an update that damaged something. What was entered since then is missing afterwards.
 

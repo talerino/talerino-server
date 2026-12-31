@@ -19,18 +19,22 @@ public static class FileCheck
         {
             if (line.Length == 0) continue;
             var parts = line.Split(' ');
-            var counted = new Counting();
-            try
-            {
-                await vault.ReadAsync(Guid.Parse(parts[0]), Convert.FromHexString(parts[1]), counted, ct);
-                if (counted.Bytes != long.Parse(parts[2])) throw new FileUnreadableException("The file has another size than the database says.");
-                good++;
-            }
-            catch (Exception e) when (e is FileUnreadableException or IOException) { bad++; reason ??= e is FileUnreadableException ? e.Message : "The file can't be read."; }
+            if (await ProblemAsync(vault, Guid.Parse(parts[0]), Convert.FromHexString(parts[1]), long.Parse(parts[2]), ct) is { } problem) { bad++; reason ??= problem; }
+            else good++;
         }
         output.WriteLine($"Documents opened: {good}");
         if (bad > 0) errors.WriteLine($"{bad} documents can't be opened. The first one: {reason}");
         return bad > 0 ? 1 : 0;
+    }
+
+    /// <summary>Opens one document to its end. Null: it is whole.</summary>
+    public static async Task<string?> ProblemAsync(FileVault vault, Guid id, byte[] wrapped, long bytes, CancellationToken ct)
+    {
+        if (!vault.Ready) return "There is no key for documents.";
+        var counted = new Counting();
+        try { await vault.ReadAsync(id, wrapped, counted, ct); }
+        catch (Exception e) when (e is FileUnreadableException or IOException or UnauthorizedAccessException) { return e is FileUnreadableException ? e.Message : "The file can't be read."; }
+        return counted.Bytes == bytes ? null : "The file has another size than the database says.";
     }
 
     /// <summary>Takes what is written and only counts it: the contents are nobody's business here.</summary>

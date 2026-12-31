@@ -8,7 +8,7 @@ fail() { echo "FAILED: $1" >&2; exit 1; }
 mkdir bin stack; cp "$here/backup.sh" stack/
 cat > bin/docker <<'X'
 #!/usr/bin/env bash
-case "$*" in *show-keys*) [ -z "${NOKEYS:-}" ] || exit 1; printf 'CTRACK_FILES_KEY=kept+/=\nCTRACK_SIGNIN_KEY=ks=\nCTRACK_PASSWORD_KEY=kp=\n' ;; *check-files*) [ -z "${UNREADABLE:-}" ] ;; *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
+case "$*" in *show-keys*) [ -z "${NOKEYS:-}" ] || exit 1; printf 'CTRACK_FILES_KEY=kept+/=\nCTRACK_SIGNIN_KEY=ks=\nCTRACK_PASSWORD_KEY=kp=\n' | grep -v "^${LOST:-none}=" ;; *check-files*) [ -z "${UNREADABLE:-}" ] ;; *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
 X
 printf '#!/usr/bin/env bash\necho "for $2"; cat\n' > bin/age
 printf '#!/usr/bin/env bash\necho "$*" >> "$LOG"; [ -z "${OFFSITE_FAILS:-}" ]\n' > bin/rclone
@@ -28,7 +28,7 @@ CTRACK_FILES_KEY=abc+/=
 CTRACK_SIGNIN_KEY=si+/gn=
 CTRACK_PASSWORD_KEY=1:pw+/=,2:pw2
 X
-backup A=1 || { cat said; fail "backup.sh with an ordinary .env"; }
+backup NOKEYS=1 || { cat said; fail "backup.sh with an ordinary .env"; }
 [ -z "$(find . -name ran)" ] || fail "something from .env was run"
 [ "$(ls "$BACKUP_DIR" | wc -l)" = 6 ] || fail "expected both databases, the files, their key, those for signing in and the manifest"
 [ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = abc+/= ] || fail "the documents' key"
@@ -43,6 +43,15 @@ if backup UNREADABLE=1; then fail "documents that can't be opened again, and it 
 grep -F "NOT complete" said > /dev/null && grep -F " offsite:bucket/ctrack --include" "$LOG" > /dev/null || fail "an incomplete copy is still a copy, and has to be said"
 if backup OFFSITE_FAILS=1; then fail "a copy that didn't arrive counted"; fi
 if grep -F delete "$LOG" > /dev/null; then fail "older copies were deleted without a new one"; fi
+# Each key is looked for by itself: some in .env and some only in the volume, and one that is in neither.
+cp stack/.env whole
+for name in CTRACK_FILES_KEY CTRACK_SIGNIN_KEY CTRACK_PASSWORD_KEY; do
+  sed "/^$name=/d" whole > stack/.env
+  backup A=1 && [ "$(ls "$BACKUP_DIR" | wc -l)" = 6 ] || { cat said; fail "without $name in .env"; }
+  if backup LOST=$name; then fail "a backup without $name said done"; fi
+  grep -F "$name is neither" said > /dev/null && [ -z "$(ls "$BACKUP_DIR" 2> /dev/null)" ] || fail "$name is missing, and it isn't said or something was begun"
+done
+cp whole stack/.env
 # A newer installation keeps the keys in a volume and has none in .env.
 sed -i '/^CTRACK_.*_KEY=/d' stack/.env
 backup A=1 || { cat said; fail "keys from the volume"; }

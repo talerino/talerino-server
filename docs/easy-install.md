@@ -56,15 +56,31 @@ Another web server or a reverse proxy on ports 80 and 443 can't be used in front
 
 The data is in Docker's volumes (`docker volume ls`, those that start with `ctrack_`), not in the folder.
 
-- **Update:** fetch the stack file again (the second command of step 1), then `docker compose up -d`. The file names the version, so both always fit. Settings, keys and data stay, and the database is copied before it changes (operations.md, Undo an update). A line `CTRACK_VERSION=` in `.env` would hold the old version: take it out. If you use plugins: `docker compose --profile plugins pull` first, then start them again in the admin console.
+- **Update:** fetch the stack file again (the second command of step 1), then `docker compose up -d`. The file names the version, so both always fit. Settings, keys and data stay, and the database is copied before it changes (operations.md, Undo an update). A line `CTRACK_VERSION=` in `.env` would hold the old version: take it out. If you use a plugin, bring it to the new version too, then start it again in the admin console:
+
+  ```bash
+  docker compose --profile plugins pull
+  docker compose --profile plugins up -d --no-start --no-deps plugin-bank plugin-example
+  ```
 - **Try what is coming:** the file from a [pre-release](https://github.com/talerino/talerino-server/releases) instead of the latest. Going back from one can mean undoing its update.
 - **Another person:** `docker compose run --rm migrator invite name@example.com` prints a link for them.
 - **Admin console:** `docker compose run --rm admin create-admin yourname`, then `http://localhost:8081` on that computer. From another one: `ssh -L 8081:localhost:8081 you@computer`. admin.md
-- **Backups:** set up a recovery key and copies (install.md, step 11). Nothing is backed up before that.
+- **Backups:** nothing is backed up before you set it up. See below.
 - **Stop:** `docker compose down`. **Remove everything, data and keys included:** `docker compose --profile plugins down -v`, then delete the folder.
 - **Move to another computer:** restore a backup there (operations.md, Real restore). The lines from step 4 go into its `.env` before the first start.
 
-If it doesn't start: `docker compose logs prepare postgres migrator api`. "There is a database already" means that the volume with the keys is gone: put the lines from step 4 into `.env`.
+If it doesn't start: `docker compose logs prepare postgres migrator api`. "There is a database already" means that the volume with the keys is gone or damaged: put the lines from step 4 into `.env`.
+
+## Backup and restore
+
+Do this before you enter anything you would miss.
+
+1. On your own computer, not on the server, install [age](https://github.com/FiloSottile/age/releases) and make a recovery key: `age-keygen -o talerino-key.txt`. Keep the file in your password manager. Without it no backup can be opened, by anyone.
+2. Put the public key it prints (`age1…`) into `.env` as `BACKUP_AGE_RECIPIENT=age1…`, then `docker compose up -d`.
+3. In the admin console open **Backups**, get a pairing code, and pair the backup program on a computer that isn't the server. Set the folder and the schedule there. It fetches encrypted copies by itself from then on (backups.md).
+4. Prove once that a copy can be restored, and again every three months: `restore-check.sh` opens it in a throw-away database and says GOOD or what is wrong (operations.md, Restore test). A copy that was never tried isn't a backup yet.
+
+After a loss: install as above on a new computer, with the lines from `show-keys` in `.env` before the first start, then follow operations.md, Real restore. The copy holds the database, the documents and the keys that open them.
 
 ## With a script instead
 

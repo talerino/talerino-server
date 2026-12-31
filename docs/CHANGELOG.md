@@ -2,13 +2,13 @@
 
 ## Unreleased
 - New versions are published as pre-releases first. Only after they have proven themselves do they become the version that everybody gets, at the same moment on GitHub, ghcr.io and Docker Hub.
-- Before an update changes the database, it is copied on the server, and `undo-update` goes back to that copy.
+- Before an update changes the database, it is copied on the server, and `undo-update` goes back to that copy. Without a copy the update does not start.
 - Installing takes two files: `docker-compose.yml`, and `.env` with the address. Passwords and keys are made at the first start. The script is still there, but not needed.
 - **If you run a server:** your settings and keys stay as they are; updating works as before. Each container now gets only its own passwords, and `docker inspect` no longer shows them. After changing a password or key in `.env`, use `docker compose up -d --force-recreate`.
 - People can create an account themselves and reset a forgotten password with a link sent by email. Only on a server with a mail server (admin console › Email, confirmed once on the server; or `MAIL_HOST` and the others in `.env`), and only for people who may join (admin console › Sign-in). The console lists the emails of the last 30 days. Without a mail server everything stays as it was.
 - The bank and the example plugin have repositories of their own. Nothing changes for whoever uses them: keys and data stay.
-- **If you run a server:** backups prove more. `deploy/restore-check.sh` opens every document and stops when a key is missing; the nightly backup and the console say when documents couldn't be brought back. Please run the check again with your newest backup.
-- Events with an expected cost: a date that is left out or after the last repetition is no longer due.
+- **If you run a server:** backups prove more. `deploy/restore-check.sh` opens every document and stops when a key is missing; the nightly backup and the console open every document too and say when some couldn't be brought back. The nightly backup stops when one of the keys can't be found. Please run the check again with your newest backup.
+- Events with an expected cost: a date that is left out or after the last repetition is no longer due, and a series that is over already plans no cost.
 - A shared forecast that starts from real figures takes them only from accounts shared with the same community.
 - More than 20 reminders at the same time all arrive.
 - Cost centres, forecasts and instalments: small corrections, such as a request that is sent twice no longer undoing a later change.
