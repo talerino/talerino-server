@@ -8,7 +8,7 @@ box=$(docker run -d --privileged -e DOCKER_TLS_CERTDIR= -v "$PWD:/deploy:ro" doc
 trap 'docker rm -fv "$box" > /dev/null' EXIT
 for _ in $(seq 1 60); do docker exec "$box" docker info > /dev/null 2>&1 && break; sleep 1; done
 docker exec "$box" docker info > /dev/null || { docker logs --tail 30 "$box"; exit 1; }
-docker exec "$box" apk add -q bash coreutils curl diffutils findutils grep iproute2 openssl sed sudo tar
+docker exec "$box" apk add -q age bash coreutils curl diffutils findutils grep iproute2 jq openssl python3 sed sudo tar
 # shellcheck disable=SC2086 # several names
 docker save $images | docker exec -i "$box" docker load
 for test in "$@"; do echo "==== $test"; docker exec "$box" bash "/deploy/$test"; done

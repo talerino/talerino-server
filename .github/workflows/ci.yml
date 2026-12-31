@@ -192,7 +192,7 @@ jobs:
           own=ghcr.io/talerino
           plugins=$(grep -oE "$own/talerino-plugin-[a-z0-9]+:[0-9]+" deploy/docker-compose.yml | tr '\n' ' ')
           for one in $plugins; do for try in 1 2 3 4; do docker pull -q "$one" && break; [ "$try" -lt 4 ]; sleep 15; done; done
-          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $plugins $own/ctrack-setup:ci" two-files.test.sh install.test.sh update.test.sh
+          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $plugins $own/ctrack-setup:ci" two-files.test.sh install.test.sh update.test.sh restore.test.sh
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:

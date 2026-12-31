@@ -11,3 +11,4 @@ appsettings.*.local.json
 deploy/secrets/
 live-check.md
 zap/
+__pycache__/
