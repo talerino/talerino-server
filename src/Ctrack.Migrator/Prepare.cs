@@ -112,7 +112,7 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
             if (!first)
             {
                 // Each one stays: after two changes in a row the first is still the one that opens what is stored.
-                var before = $"{KeptAt}.before-{DateTime.UtcNow:yyyyMMddTHHmmssfff}";
+                var before = $"{KeptAt}.before-{DateTime.UtcNow:yyyyMMddTHHmmssfffffff}";
                 File.Copy(KeptAt, before);
                 if (Names.Where(n => kept.TryGetValue(n, out var old) && old != now[n]).ToList() is { Count: > 0 } changed)
                     say.WriteLine($"Taken from .env in place of what was kept: {string.Join(", ", changed)}. The ones of before are beside it, in {Path.GetFileName(before)}.");
