@@ -27,7 +27,8 @@ copy() { # $1 where to; as the console and the backup program do it
   mkdir "$1"; docker compose cp "backup:/data/backups/$id.tar" - | tar -xO | tar -x -C "$1"
 }
 export ADMIN_PASSWORD="made-up-$(openssl rand -hex 12)" TALERINO_IMAGE=ghcr.io/talerino/talerino-server:ci
-age-keygen -o "$work/pc/key.txt" 2> /dev/null
+# As the guide says: age 1.4 makes another kind by itself, which the server can't use; older ones don't know the word.
+age-keygen -pq=false -o "$work/pc/key.txt" 2> /dev/null || age-keygen -o "$work/pc/key.txt" 2> /dev/null
 start() { cp "$here/docker-compose.yml" .; printf '%s\n' CTRACK_DOMAIN=localhost CTRACK_VERSION=ci "BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/pc/key.txt")" > .env; docker compose up -d --quiet-pull --pull missing; ready; }
 
 echo "== a household in use"

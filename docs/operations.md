@@ -202,7 +202,7 @@ You need: the saved `.env` (or the lines of `show-keys` in a new one), the recov
 | Sign everybody out | `docker compose exec postgres psql -U postgres -d ctrack -c "delete from app.sessions"` (within 30 seconds). The keys that protect the cookies: `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
 | Worker credential key | Not rotatable in place yet: bank tokens would become unreadable. Users reconnect their banks after a change. |
 | Deploy SSH key | New key pair (install.md step 6), replace `DEPLOY_SSH_KEY` in GitHub, remove the old public key from `/home/deploy/.ssh/authorized_keys` |
-| Backup key | New `age-keygen`, new `BACKUP_AGE_RECIPIENT`; keep the old private key as long as old backups exist (30 days) |
+| Backup key | New `age-keygen -pq=false` (backups.md), new `BACKUP_AGE_RECIPIENT`; keep the old private key as long as old backups exist (30 days) |
 | GHCR pull token | New fine-grained token, `docker login ghcr.io` again, revoke the old token |
 
 A new `CTRACK_SIGNIN_KEY`: nothing replaces it by itself, so by hand. If `.env` has no such line, add one. Afterwards enter the client secrets again in the console; people set up their second factor again.

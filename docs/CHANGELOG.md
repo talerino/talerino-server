@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Backups: the guides say how to make a recovery key with the newest version of age, which makes a kind by default that Talerino can't use. The console says so too.
 - Email: the list of outgoing emails ends after 30 days also when no other email is sent. The console says when local accounts are turned off and nobody can use the emails.
 - Plugins: when one is turned off while it is reading a bank, nothing of that reading is entered any more.
 - New versions are published as pre-releases first. Only after they have proven themselves do they become the version that everybody gets, at the same moment on GitHub, ghcr.io and Docker Hub.

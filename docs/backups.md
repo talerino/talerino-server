@@ -53,7 +53,7 @@ Loading a copy back into Talerino is not possible yet.
 
 ## The server's backup
 
-1. Make a recovery key on your own computer: `age-keygen -o ctrack-backup-key.txt` (package `age`). Keep the file in a password manager; without it no backup can be opened, by anyone.
+1. Make a recovery key on your own computer: `age-keygen -pq=false -o ctrack-backup-key.txt` (package `age`). age 1.4 and newer make another kind without `-pq=false`: `age1pq…`, about 2000 characters. The server's own age is older and can't use it, so it refuses such a key and the console says so. A version that doesn't know `-pq` makes the right kind anyway. Keep the file in a password manager; without it no backup can be opened, by anyone.
 2. Put its public half (`age1…`) into `BACKUP_AGE_RECIPIENT` in `/opt/ctrack/.env`, then `docker compose up -d`. Skip this if the first-boot script asked for it already.
 3. In the admin console, open Backups, get a pairing code, pair the program, then set folder and schedule.
 
