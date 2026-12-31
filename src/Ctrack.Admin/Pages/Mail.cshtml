@@ -8,6 +8,7 @@
 @if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
 
 <p><b>In use:</b> @(Model.State.InUse is { } s ? s + (Model.State.FromEnv ? " (from the server's settings)" : "") : "no mail server, no emails are sent")</p>
+@if (Model.State is { InUse: not null, Passwords: false }) { <p class="warn">Local accounts are turned off, so nobody is offered an email. Turn them on under Sign-in.</p> }
 @if (Model.Row is { Approved: false })
 {
     <div class="ask" role="status">

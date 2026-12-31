@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Email: the list of outgoing emails ends after 30 days also when no other email is sent. The console says when local accounts are turned off and nobody can use the emails.
+- Plugins: when one is turned off while it is reading a bank, nothing of that reading is entered any more.
 - New versions are published as pre-releases first. Only after they have proven themselves do they become the version that everybody gets, at the same moment on GitHub, ghcr.io and Docker Hub.
 - Before an update changes the database, it is copied on the server, and `undo-update` goes back to that copy. Without a copy the update does not start.
 - Installing takes two files: `docker-compose.yml`, and `.env` with the address. Passwords and keys are made at the first start. The script is still there, but not needed.
