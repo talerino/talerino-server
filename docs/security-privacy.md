@@ -66,7 +66,7 @@ Tests in `tests/Ctrack.Tests/` (PrivacyTests, InventoryTests, CommunityAgentTest
 
 - `ctrack_admin` writes `sign_in_methods` and `sign_in_settings`, may do three things with invitations (`invite_local`, `sign_in_invitations`, `withdraw_invitation`), and has nothing on `local_accounts`, `recovery_codes`, `sign_in_links`, `sessions` and `sign_in_tries`, nor on the sealed column of a method.
 - `ctrack_app` reads only the signed-in person's own rows of those tables and never a hash; everything else goes through functions of 0033. A function that takes a person's id trusts the API, as `app.user_id` does.
-- Email (0062): `ctrack_app` makes links by `mail_link` and counts by `mail_count`; nobody reads `mail_counts`. The console has neither. It writes `mail_server`, but never reads the password, and what it writes counts only with a row in `mail_approvals`, which only the owner's command makes. It reads `mail_log`: time, kind, result and an address in outline, 30 days. An email holds a link and no name; the services' logs say that one wasn't sent, never to whom.
+- Email (0062): `ctrack_app` makes links by `mail_link` and counts by `mail_count`, and `mail_tidy` (0063) deletes the history after 30 days; nobody reads `mail_counts`. The console has neither. It writes `mail_server`, but never reads the password, and what it writes counts only with a row in `mail_approvals`, which only the owner's command makes. It reads `mail_log`: time, kind, result and an address in outline, 30 days. An email holds a link and no name; the services' logs say that one wasn't sent, never to whom.
 - Never log addresses, codes, tokens or a method's settings. Tries are counted under keyed hashes; neither addresses nor networks can be read from them.
 
 ## The Docker gate

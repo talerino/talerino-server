@@ -16,9 +16,24 @@ public sealed class PluginSourceProvider(Plugin plugin, Db db, PluginClient plug
 
     public async Task<FetchResult> FetchAsync(IntegrationContext context, CancellationToken ct)
     {
-        var (seat, source, from) = await db.AsUserAsync(context.UserId, async (c, t) =>
+        // Asked here: it may have been switched off while this waited in the queue.
+        var (seat, source, from) = await AllowedAsync(context, ct);
+        if (seat is null) throw new ProviderException("off");
+        if (context.LastSyncAt is { } last && DateOnly.FromDateTime(last.UtcDateTime).AddDays(-Overlap) is var again && again > from) from = again;
+
+        Answer read;
+        try { read = await plugins.AskAsync(plugin, seat, new Ask(plugin.Pages[0].Id, "en", DateOnly.FromDateTime(DateTime.UtcNow), true, [], Read: new ReadAsk(source, from)), ct); }
+        catch (PluginAnswerException e) { throw new ProviderException(e.Reason); }
+        // And again: a bank can take a minute, and nothing may be entered for somebody who has switched it off meanwhile.
+        if ((await AllowedAsync(context, ct)).Seat is null) throw new ProviderException("off");
+        if (read.Trouble is { } trouble) throw new ProviderException(trouble);
+        return new FetchResult([.. read.Lines!.Select(l => new StagedTransaction(l.Id, l.On, l.Minor, l.In ? "income" : "expense", l.Currency, l.Name, l.Text, l.Iban))],
+            Balance: read.Balance is { } b ? new FetchedBalance(b.Minor, b.Currency, b.On) : null, ValidUntil: read.ValidUntil);
+    }
+
+    private Task<(PluginSeat? Seat, string Source, DateOnly From)> AllowedAsync(IntegrationContext context, CancellationToken ct) =>
+        db.AsUserAsync(context.UserId, async (c, t) =>
         {
-            // Asked again here: it may have been switched off while this waited in the queue.
             await using var cmd = new NpgsqlCommand("""
                 select c.source_ref, coalesce(c.import_from, c.created_at::date) from app.integration_connections c
                 join app.plugin_people m on m.user_id = c.user_id and m.plugin = c.plugin and 'add:entries' = any (m.allowed) join app.plugins p on p.id = m.plugin and p.state = 'on'
@@ -35,16 +50,6 @@ public sealed class PluginSourceProvider(Plugin plugin, Db db, PluginClient plug
             }
             return (await PluginSeat.ReadAsync(c, t, plugin.Id, ct), found, day);
         }, ct);
-        if (seat is null) throw new ProviderException("off");
-        if (context.LastSyncAt is { } last && DateOnly.FromDateTime(last.UtcDateTime).AddDays(-Overlap) is var again && again > from) from = again;
-
-        Answer read;
-        try { read = await plugins.AskAsync(plugin, seat, new Ask(plugin.Pages[0].Id, "en", DateOnly.FromDateTime(DateTime.UtcNow), true, [], Read: new ReadAsk(source, from)), ct); }
-        catch (PluginAnswerException e) { throw new ProviderException(e.Reason); }
-        if (read.Trouble is { } trouble) throw new ProviderException(trouble);
-        return new FetchResult([.. read.Lines!.Select(l => new StagedTransaction(l.Id, l.On, l.Minor, l.In ? "income" : "expense", l.Currency, l.Name, l.Text, l.Iban))],
-            Balance: read.Balance is { } b ? new FetchedBalance(b.Minor, b.Currency, b.On) : null, ValidUntil: read.ValidUntil);
-    }
 }
 
 /// <summary>Puts the sources that are due into the queue: twice a day, because many banks answer only about four times when nobody is there.</summary>

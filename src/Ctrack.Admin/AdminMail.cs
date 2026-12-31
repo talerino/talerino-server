@@ -6,7 +6,7 @@ namespace Ctrack.Admin;
 
 /// <param name="InUse">The mail server the app uses now; null: none.</param>
 /// <param name="FromEnv">It is the one in .env.</param>
-public sealed record MailState(string? InUse, bool FromEnv, DateTime? TestRequestedAt, DateTime? TestedAt, string? Problem)
+public sealed record MailState(string? InUse, bool FromEnv, DateTime? TestRequestedAt, DateTime? TestedAt, string? Problem, bool Passwords = true)
 {
     public bool Testing => TestRequestedAt is { } asked && (TestedAt is null || TestedAt < asked);
 }
@@ -21,10 +21,10 @@ public sealed partial class AdminData
 {
     public async Task<MailState> MailAsync()
     {
-        await using var cmd = data.CreateCommand("select mail_in_use, mail_from_env, mail_test_requested_at, mail_tested_at, mail_test_problem from app.sign_in_settings");
+        await using var cmd = data.CreateCommand("select mail_in_use, mail_from_env, mail_test_requested_at, mail_tested_at, mail_test_problem, exists (select 1 from app.sign_in_methods where kind = 'local' and enabled) from app.sign_in_settings");
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return new MailState(null, false, null, null, null);
-        return new MailState(r.IsDBNull(0) ? null : r.GetString(0), r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetDateTime(2), r.IsDBNull(3) ? null : r.GetDateTime(3), r.IsDBNull(4) ? null : r.GetString(4));
+        return new MailState(r.IsDBNull(0) ? null : r.GetString(0), r.GetBoolean(1), r.IsDBNull(2) ? null : r.GetDateTime(2), r.IsDBNull(3) ? null : r.GetDateTime(3), r.IsDBNull(4) ? null : r.GetString(4), r.GetBoolean(5));
     }
 
     public async Task<MailRow?> MailServerAsync()
@@ -62,7 +62,7 @@ public sealed partial class AdminData
     public const int MailsShown = 100;
     public async Task<List<MailLogRow>> MailLogAsync()
     {
-        await using var cmd = data.CreateCommand("select at, kind, recipient, state, problem from app.mail_log order by at desc, id desc limit @n");
+        await using var cmd = data.CreateCommand("select at, kind, recipient, state, problem from app.mail_log where at > now() - interval '30 days' order by at desc, id desc limit @n");
         cmd.Parameters.AddWithValue("n", MailsShown);
         await using var r = await cmd.ExecuteReaderAsync();
         var list = new List<MailLogRow>();

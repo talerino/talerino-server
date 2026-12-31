@@ -152,14 +152,26 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
         return letter is (var s, var t) ? (s, $"{t}\n\n--\nTalerino, {site[8..]}\nThis email was sent automatically.\n") : null;
     }
 
+    /// <summary>What is older than 30 days goes by itself, whether or not another email is ever sent.</summary>
+    public async Task TidyAsync(CancellationToken ct)
+    {
+        await using var cmd = data.CreateCommand("select app.mail_tidy()");
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
     // ---------- "Send test email" in the console ----------
 
     private async Task TestsAsync(CancellationToken ct)
     {
         using var timer = new PeriodicTimer(SignInMethods.Every);
+        var tidied = DateTime.MinValue;
         do
         {
-            try { await TestAsync(ct); }
+            try
+            {
+                if (tidied < DateTime.UtcNow.AddHours(-6)) { await TidyAsync(ct); tidied = DateTime.UtcNow; }
+                await TestAsync(ct);
+            }
             catch (Exception e) when (!ct.IsCancellationRequested) { log.LogWarning("Mail: the settings could not be read ({Kind})", e.GetType().Name); }
         } while (await timer.WaitForNextTickAsync(ct));
     }

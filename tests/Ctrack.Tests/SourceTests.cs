@@ -26,11 +26,19 @@ public sealed class SourcePlugin : IPlugin
     public List<Line> Lines { get; } = [];
     public Balance? Balance;
     public string? Trouble;
+    /// <summary>What happens while it reads.</summary>
+    public Func<Task>? Meanwhile;
 
     public static Line Line(string id, string on, string amount, string kind, string? who, string currency = "EUR") =>
         new(id, DateOnly.Parse(on), (long)(decimal.Parse(amount) * 100), currency, kind == "CRDT", who);
 
-    public Task<Answer> AnswerAsync(Ask ask, CancellationToken ct)
+    public async Task<Answer> AnswerAsync(Ask ask, CancellationToken ct)
+    {
+        if (ask.Read is not null && Meanwhile is { } happens) await happens();
+        return await AnswerNowAsync(ask);
+    }
+
+    private Task<Answer> AnswerNowAsync(Ask ask)
     {
         var until = DateTimeOffset.UtcNow.AddDays(180);
         if (ask.End) { Boxes.Remove(ask.Storage!.Box); return Task.FromResult(new Answer()); }
@@ -118,6 +126,23 @@ public sealed class SourceTests
         await b.ReadAsync();
         Assert.Equal(1_000, await b.SpentAsync());
         Assert.Empty(await b.WaitingAsync());
+    }
+
+    [Fact]
+    public async Task Switched_off_while_the_bank_is_read_nothing_is_entered()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var b = await Bound.StartAsync();
+        b.Books("c1", 0, "5.00", "Cafe");
+        b.Bank.Meanwhile = async () => Assert.Equal(HttpStatusCode.NoContent, (await b.A.DeleteAsync("/api/plugins/bank")).StatusCode);
+        await b.ReadAsync();
+        Assert.Equal(0L, await Q.Scalar<long>(b.Super, null, "select (select count(*) from app.entries) + (select count(*) from app.import_staging)"));
+        // On again: it comes then, once.
+        b.Bank.Meanwhile = null;
+        Assert.Equal(HttpStatusCode.NoContent, (await b.A.PutAsJsonAsync("/api/plugins/bank", new { allow = new[] { "add:entries" }, runs = "server" })).StatusCode);
+        await b.ReadAsync();
+        await b.ReadAsync();
+        Assert.Equal(500, await b.SpentAsync());
     }
 
     [Fact]

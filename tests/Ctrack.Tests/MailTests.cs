@@ -166,6 +166,24 @@ public class MailTests
     }
 
     [Fact]
+    public async Task A_link_used_several_times_at_once_counts_once()
+    {
+        if (Off) return;
+        await using var f = await StartAsync();
+        const string email = "vanessa@example.com";
+        async Task<int> GoodAsync(string token, Func<int, string> password)
+        {
+            var all = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => f.Browser(from: $"198.51.100.{i + 1}").PostAsJsonAsync("/auth/local/link/accept", new { token, name = $"Vanessa {i}", password = password(i) })));
+            return all.Count(r => r.StatusCode == HttpStatusCode.OK);
+        }
+        await AskAsync(f.Browser(), "register", email);
+        Assert.Equal(1, await GoodAsync(FakeMails.Token((await f.Mails.AtAsync(0)).Text), _ => SignInFactory.Password));
+        Assert.Equal(1L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.users"));
+        await AskAsync(f.Browser(), "forgot", email);
+        Assert.Equal(1, await GoodAsync(FakeMails.Token((await f.Mails.AtAsync(1)).Text), i => $"{Other} {i}"));
+    }
+
+    [Fact]
     public async Task A_link_ends_when_the_address_is_no_longer_confirmed_or_the_account_disabled()
     {
         if (Off) return;
@@ -301,7 +319,11 @@ public class MailTests
         Assert.Equal([("register", "a…@example.com", "failed"), ("register", "a…@example.com", "sent"), ("forgot", "s…@example.com", "refused"), ("register", "s…@example.com", "refused")], log.Select(l => (l.Kind, l.Recipient, l.State)));
         Assert.Contains("cannot be reached", log[0].Problem);
         Assert.DoesNotContain(token, string.Join('|', log));
-        // After 30 days it is gone.
+        // After 30 days nobody sees it, and it is deleted although nothing else is sent.
+        await Q.Exec(f.Super, null, "update app.mail_log set at = now() - interval '31 days' where state <> 'sent'");
+        Assert.Equal("sent", Assert.Single(await f.Console().MailLogAsync()).State);
+        await f.Services.GetRequiredService<Mail>().TidyAsync(default);
+        Assert.Equal(1L, await Q.Scalar<long>(f.Super, null, "select count(*) from app.mail_log"));
         await Q.Exec(f.Super, null, "update app.mail_log set at = now() - interval '31 days'");
         await AskAsync(f.Browser(from: "203.0.113.8"), "register", "ana@example.com");
         for (var i = 0; i < 100 && log.Count != 1; i++) { await Task.Delay(50); log = await f.Console().MailLogAsync(); }
