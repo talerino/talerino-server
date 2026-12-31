@@ -60,7 +60,7 @@ For plugins with the right `add:entries`. The plugin says which real accounts it
 
 ## Storage of its own
 
-`app.plugin_boxes`: the number of the person's box and 32 random bytes, their part of what opens it, made when they first use the plugin on the server. Both go with every question (`Ask.Storage`). The plugin's part is a file, `secrets/plugin-<id>.key`, made by `deploy/ensure-settings.sh` and mounted into its container alone; its volume is `plugin-<id>` at `/data/plugin`. Neither is in a backup. Deleting the row makes the box noise; `Ask.End` then has the plugin clean up.
+`app.plugin_boxes`: the number of the person's box and 32 random bytes, their part of what opens it, made when they first use the plugin on the server. Both go with every question (`Ask.Storage`). The plugin's part is a file made by `prepare` (deployment.md, "Passwords and keys") in a volume that only its container gets, `keys-plugin-<id>` at `/run/secrets`; its volume is `plugin-<id>` at `/data/plugin`. Neither is in a backup. Deleting the row makes the box noise; `Ask.End` then has the plugin clean up.
 
 ## On a person's own computer
 
@@ -86,7 +86,7 @@ A release puts every plugin's container on the server, stopped (`deploy/start-st
 
 1. A repository like `talerino-plugin-example`. Its test calls `PluginCheck.PagesAsync` with a few records: every page in every language, empty and used, for people who may and may not change something, and everything on it is pressed.
 2. Here its description, `plugins/<id>/plugin.json`.
-3. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts. With storage of its own: a secret and a volume as `plugin-bank` has, and its id in the loop of `ensure-settings.sh`.
+3. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts. With storage of its own: the two volumes that `plugin-bank` has, and its key in `Prepare.cs`.
 4. `bash deploy/plugins.test.sh` compares the stack file with the description; `PluginTests` checks the description.
 
 ## A new build of a plugin

@@ -107,7 +107,7 @@ Is the nightly backup installed? `crontab -l` as `deploy` must show a line with 
 
 What `backup.sh` does (nightly at 03:00): `pg_dump` of `ctrack` and `ctrack_admin`, the documents and a manifest (versions.md), encrypted with `age` to `BACKUP_AGE_RECIPIENT`, copied to `BACKUP_RCLONE_REMOTE`, 30 days kept locally and offsite. At the end it checks that the server could open its documents with the key in `.env`; if not, it says that the backup is **NOT complete** and ends with an error, although the copy is kept. The server holds only the public half of the key: it can write backups but never read them.
 
-Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep `.env` in your password manager: the passwords in it must match a restored database.
+Not in the backups, on purpose: Docker volumes with cookie keys (users just sign in again) and certificates (Caddy gets new ones). Keep the passwords and keys in your password manager: `.env` on a server that has them there, otherwise what `docker compose run --rm prepare show-keys` prints. The passwords must match a restored database.
 
 ### Restore test (every 3 months, on your computer)
 
@@ -161,13 +161,13 @@ docker run --rm -v ctrack_files:/data/files -v "$PWD:/from:ro" ubuntu:26.04 sh -
 docker compose up -d && rm -f ctrack.dump ctrack_admin.dump files.tar
 ```
 
-The keys for signing in are in the backup too, as `signin.keys.age` (`signin-<stamp>.keys.age` from `deploy/backup.sh`): two lines as they stand in `.env`. With other keys nobody's password or second factor works. `CTRACK_SIGNIN_PUBLIC_KEY` is made again from the private half by `ensure-settings.sh`.
+The keys for signing in are in the backup too, as `signin.keys.age` (`signin-<stamp>.keys.age` from `deploy/backup.sh`): two lines as they stand in `.env`. With other keys nobody's password or second factor works. `CTRACK_SIGNIN_PUBLIC_KEY` is made again from the private half. On an installation that keeps its keys in a volume, put the lines of `files.key.age` (as `CTRACK_FILES_KEY=...`) and `signin.keys.age` into `.env`: they count first. Then `docker compose up -d --force-recreate`.
 
 If files are missing afterwards, the console says so under Backups after the next copy.
 
 ### New server (the old one is lost)
 
-You need: the saved `.env`, the recovery key, and a copy (from the backup program's computer or the offsite storage).
+You need: the saved `.env` (or the lines of `show-keys` in a new one), the recovery key, and a copy (from the backup program's computer or the offsite storage).
 
 1. A new VM: install.md, steps 1 to 5. Point the domain's A record to it.
 2. Put the saved `.env` in the place of the generated one: `/opt/ctrack/.env`, owner `deploy`, `chmod 600`. Set `ADMIN_BIND` to the new server's VPN address. Everything else stays: the passwords, `CTRACK_FILES_KEY`, `CTRACK_SIGNIN_KEY` and `CTRACK_PASSWORD_KEY` must be the old ones. Sign-in providers need nothing while the domain is the same.
@@ -182,9 +182,9 @@ You need: the saved `.env`, the recovery key, and a copy (from the backup progra
 
 | Secret | How |
 |---|---|
-| A database role's password | New value in `.env`; `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` (matching role); `docker compose up -d` |
+| A database role's password | New value in `.env`; `docker compose exec postgres psql -U postgres -c "alter role ctrack_app password '<new>'"` (matching role); `docker compose up -d --force-recreate` |
 | Google / Entra / other client secret | Create a new secret at the provider, enter it in the console under Sign-in (or in `.env` and `docker compose up -d api` while it stands there), then delete the old one at the provider |
-| `CTRACK_PASSWORD_KEY` | Put a second one behind it: `<old>,<new>` with `openssl rand -base64 32`, then `docker compose up -d`. Keep the old one (auth.md) |
+| `CTRACK_PASSWORD_KEY` | Put a second one behind it: `<old>,<new>` with `openssl rand -base64 32`, then `docker compose up -d --force-recreate`. Keep the old one (auth.md) |
 | `CTRACK_SIGNIN_KEY` | Only after a break-in; it makes all second factors and stored client secrets unusable. See below |
 | Sign everybody out | `docker compose exec postgres psql -U postgres -d ctrack -c "delete from app.sessions"` (within 30 seconds). The keys that protect the cookies: `docker compose stop api && docker volume rm ctrack_apikeys && docker compose up -d api` |
 | Worker credential key | Not rotatable in place yet: bank tokens would become unreadable. Users reconnect their banks after a change. |
@@ -192,13 +192,13 @@ You need: the saved `.env`, the recovery key, and a copy (from the backup progra
 | Backup key | New `age-keygen`, new `BACKUP_AGE_RECIPIENT`; keep the old private key as long as old backups exist (30 days) |
 | GHCR pull token | New fine-grained token, `docker login ghcr.io` again, revoke the old token |
 
-A new `CTRACK_SIGNIN_KEY`: `ensure-settings.sh` doesn't replace it while people depend on it, so by hand. Afterwards enter the client secrets again in the console; people set up their second factor again.
+A new `CTRACK_SIGNIN_KEY`: nothing replaces it by itself, so by hand. If `.env` has no such line, add one. Afterwards enter the client secrets again in the console; people set up their second factor again.
 
 ```bash
 docker compose exec postgres psql -U postgres -d ctrack -c "update app.local_accounts set totp_sealed = null, totp_pending = null, totp_since = null" -c "update app.sign_in_methods set secret_sealed = null"
 key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | openssl pkcs8 -topk8 -nocrypt -inform DER -outform DER | base64 -w0)
 sed -i -e "s|^CTRACK_SIGNIN_KEY=.*|CTRACK_SIGNIN_KEY=$key|" -e '/^CTRACK_SIGNIN_PUBLIC_KEY=/d' .env
-bash ensure-settings.sh && docker compose up -d     # makes the public half
+docker compose up -d --force-recreate     # makes the public half too
 ```
 
 ## Incidents

@@ -1,17 +1,44 @@
-# Installing with one script
-Summary: Talerino on any Linux computer with Docker, in about ten minutes: what the script asks, which address to choose, updating, moving, removing, and what it leaves to you. For a public server with hardening and automatic releases there is install.md.
-Code: deploy/install.sh, deploy/install.test.sh, deploy/make-setup.sh, deploy/setup.Dockerfile, .github/workflows/release.yml (job `setup`)
-Related: install.md (a server on the internet, step by step), operations.md, admin.md, backups.md, tls-and-dns.md
-Last updated: 2026-12-30
+# Installing Talerino
+Summary: Talerino on any computer with Docker: two files, one command. Which address to choose, updating, backups, moving, removing. For a public server with hardening and automatic releases there is install.md.
+Code: deploy/docker-compose.yml, deploy/.env.example, src/Ctrack.Migrator/Prepare.cs, deploy/two-files.test.sh, deploy/install.sh, deploy/install.test.sh, deploy/update.test.sh, deploy/make-setup.sh, deploy/setup.Dockerfile
+Related: install.md (a server on the internet, step by step), deployment.md ("Passwords and keys"), operations.md, admin.md, backups.md, tls-and-dns.md
+Last updated: 2026-12-31
 
 **You need:** a computer that stays on, with 64-bit Linux, 1 GB of free memory, and [Docker](https://docs.docker.com/engine/install/) with Compose. Ports 80, 443 and 8443 must be free. Intel and AMD processors work, and ARM: a Raspberry Pi with the 64-bit system (4 GB of memory are comfortable, and an SSD lasts longer than an SD card), or a NAS with Docker. The receipt agent still needs an Intel or AMD computer; it can be another one.
 
-```bash
-curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh
-bash install.sh
-```
+## Install
 
-The script asks for the address, your e-mail address and your name, makes every password and key itself, starts Talerino and prints a link. Open the link and choose your password.
+1. Make a folder and put the stack file into it:
+
+   ```bash
+   mkdir talerino && cd talerino
+   curl -fsSLO https://github.com/talerino/talerino-server/releases/latest/download/docker-compose.yml
+   ```
+
+2. Beside it, a file `.env` with the address people will open (table below):
+
+   ```
+   CTRACK_DOMAIN=budget.example.com
+   ```
+
+3. Start it, and make a link for your own account:
+
+   ```bash
+   docker compose up -d
+   docker compose run --rm migrator invite you@example.com "Your name"
+   ```
+
+   Open the link and choose your password.
+
+4. Print the passwords and keys that were made for this installation, and put them into your password manager:
+
+   ```bash
+   docker compose run --rm prepare show-keys
+   ```
+
+   Without them, stored documents can't be opened and nobody can sign in, not even from a backup.
+
+Everything else `.env` can say is in [.env.example](../deploy/.env.example). None of it is needed.
 
 ## Which address
 
@@ -27,18 +54,28 @@ Another web server or a reverse proxy on ports 80 and 443 can't be used in front
 
 ## Afterwards
 
-Everything is in `~/talerino`, or in the folder you named: `bash install.sh /srv/talerino`. The data is in Docker's volumes (`docker volume ls`, those that start with `ctrack_`).
+The data is in Docker's volumes (`docker volume ls`, those that start with `ctrack_`), not in the folder.
 
-- **Keep `.env`.** It holds the keys for documents and passwords. Without it a backup can't be opened completely. Put a copy into your password manager.
-- **Update:** run `bash install.sh` in the same way again. Settings and data stay. Make a copy of the data first: an update can change the database, and an older version may not work with it afterwards.
-- **A certain version:** `TALERINO_VERSION=112 bash install.sh`, with a build number from versions.md on.
-- **Another person:** `docker compose run --rm migrator invite name@example.com` in the folder prints a link for them.
+- **Update:** fetch the stack file again (the second command of step 1), then `docker compose up -d`. The file names the version, so both always fit. Settings, keys and data stay. If you use plugins: `docker compose --profile plugins pull` first, then start them again in the admin console.
+- **Another person:** `docker compose run --rm migrator invite name@example.com` prints a link for them.
 - **Admin console:** `docker compose run --rm admin create-admin yourname`, then `http://localhost:8081` on that computer. From another one: `ssh -L 8081:localhost:8081 you@computer`. admin.md
 - **Backups:** set up a recovery key and copies (install.md, step 11). Nothing is backed up before that.
-- **Stop:** `docker compose down`. **Remove everything, data included:** `docker compose --profile plugins down -v`, then delete the folder.
+- **Stop:** `docker compose down`. **Remove everything, data and keys included:** `docker compose --profile plugins down -v`, then delete the folder.
+- **Move to another computer:** restore a backup there (operations.md, Real restore). The lines from step 4 go into its `.env` before the first start.
 
-Without questions, for scripts: `TALERINO_ADDRESS`, `TALERINO_EMAIL` and `TALERINO_NAME`.
+If it doesn't start: `docker compose logs prepare postgres migrator api`. "There is a database already" means that the volume with the keys is gone: put the lines from step 4 into `.env`.
 
-## How it works
+## With a script instead
 
-Each release makes one more image, `ctrack-setup`: the stack files of that version, nothing that runs. The app itself is one image, `talerino-server`, from which several containers start (deployment.md). The script takes the files out of it, so they always fit the images. It uses the same stack file, `ensure-settings.sh` and `start-stack.sh` as our own server (deployment.md). `CTRACK_CADDY_OPTION` in `.env` tells Caddy that no public certificate is possible. The script refuses to install beside data that is there already, because new passwords wouldn't open it. CI installs and updates it on every pull request, also from the newest published version, on an Intel and on an ARM machine (job `easy-install`).
+`install.sh` does the same and checks the computer first (Docker, free ports, processor). It asks for the address, your e-mail address and your name.
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh
+bash install.sh
+```
+
+Everything is in `~/talerino`, or in the folder you name: `bash install.sh /srv/talerino`. Run it again to update. A certain version: `TALERINO_VERSION=112 bash install.sh`. Without questions: `TALERINO_ADDRESS`, `TALERINO_EMAIL` and `TALERINO_NAME`.
+
+It takes the stack files from an image that each release makes, `ctrack-setup`, and refuses to install beside data that is there already. Installations that were made with it before the two files go on with it, or with the two files: their passwords stand in `.env` and count.
+
+CI installs both ways and updates from the newest published version on every pull request, on an Intel and on an ARM machine (job `easy-install`).

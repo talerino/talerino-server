@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Installing takes two files: `docker-compose.yml`, and `.env` with the address. Passwords and keys are made at the first start. The script is still there, but not needed.
+- **If you run a server:** your settings and keys stay as they are; updating works as before. Each container now gets only its own passwords, and `docker inspect` no longer shows them. After changing a password or key in `.env`, use `docker compose up -d --force-recreate`.
 - People can create an account themselves and reset a forgotten password with a link sent by email. Only on a server with a mail server (admin console › Email, confirmed once on the server; or `MAIL_HOST` and the others in `.env`), and only for people who may join (admin console › Sign-in). The console lists the emails of the last 30 days. Without a mail server everything stays as it was.
 - The bank and the example plugin have repositories of their own. Nothing changes for whoever uses them: keys and data stay.
 - **If you run a server:** backups prove more. `deploy/restore-check.sh` opens every document and stops when a key is missing; the nightly backup and the console say when documents couldn't be brought back. Please run the check again with your newest backup.

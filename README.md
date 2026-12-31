@@ -72,14 +72,17 @@ flowchart LR
 
 ## Run your own
 
-**At home or to try it**, on a Linux computer with Docker (64-bit Intel or AMD), in about ten minutes:
+**At home or to try it**, on a computer with Docker (64-bit Intel, AMD or ARM), in about ten minutes:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh
-bash install.sh
+mkdir talerino && cd talerino
+curl -fsSLO https://github.com/talerino/talerino-server/releases/latest/download/docker-compose.yml
+echo "CTRACK_DOMAIN=localhost" > .env
+docker compose up -d
+docker compose run --rm migrator invite you@example.com "Your name"
 ```
 
-It asks for an address and your e-mail address, and prints a link to sign in. [What it does and what comes next](docs/easy-install.md).
+The last command prints a link to sign in. Instead of `localhost` use a name of your own or this computer's address. [Every step, updating and backups](docs/easy-install.md).
 
 **On a server on the internet** you need **Ubuntu 26.04 LTS** (1 GB of memory is enough to start), a domain name, and about an hour.
 

@@ -2,7 +2,7 @@
 Summary: Step by step from an empty Vultr VM to a running ctrack with HTTPS from Let's Encrypt, Google/Entra sign-in, a VPN-only admin console, automatic deploys from GitHub, encrypted offsite backups and the security checks. About 1–2 hours the first time. Each step ends with a check.
 Code: deploy/ (incl. deploy/bootstrap/vultr-user-data.sh), .github/workflows/release.yml, .github/workflows/security-live.yml, Dockerfile
 Related: tls-and-dns.md (certificates, DNS), server-hardening.md (why each lock-down step), operations.md (after installation), deployment.md (how deploys work), admin.md, receipt-agent.md
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 At home, or just to try Talerino, one script is enough: easy-install.md. This guide is for a server on the internet that this repository deploys to.
 
@@ -167,18 +167,12 @@ More about sign-in: auth.md.
 ```bash
 sudo mkdir -p /opt/ctrack/postgres && sudo chown -R deploy:deploy /opt/ctrack
 cd /opt/ctrack
-# .env.example from the repository (private repo: a token with read access to contents)
-curl -fsSL -H "Authorization: token <github token>" \
-  https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/.env.example -o .env
+curl -fsSL https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/.env.example -o .env
 chmod 600 .env
-for v in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD \
-         CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY CTRACK_FILES_KEY; do
-  sed -i "s|^$v=.*|$v=$(openssl rand -base64 32 | tr -d '\n')|" .env
-done
 nano .env
 ```
 
-The keys for signing in (`CTRACK_SIGNIN_KEY`, `CTRACK_SIGNIN_PUBLIC_KEY`, `CTRACK_PASSWORD_KEY`) are made by the release; leave them empty. Afterwards copy them into your password manager.
+Passwords and keys that `.env` doesn't have are made at the first start. Afterwards put what `docker compose run --rm prepare show-keys` prints into your password manager.
 
 Set in `.env`:
 
@@ -196,7 +190,7 @@ Set in `.env`:
 | `ADMIN_BIND` | the Tailscale address from step 5 |
 | `RECEIPTS_AZURE_ENDPOINT`, `RECEIPTS_AZURE_KEY` | optional server-side receipt OCR (photos then go to Azure); otherwise users run a local receipt agent (receipt-agent.md) |
 
-Save a copy of the whole `.env` in your password manager: the passwords must match a restored database.
+Save a copy of the whole `.env` in your password manager.
 
 The images at `ghcr.io/talerino` are public, so nothing is needed for them. Only if you build your own in a fork and keep them private, create a GitHub **fine-grained personal access token** with *read-only* access to *Packages* (or a classic token with `read:packages` only), then:
 
