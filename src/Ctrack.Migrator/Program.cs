@@ -28,7 +28,7 @@ if (args is ["check-files"])
 {
     var bad = await new SystemBackup(Environment.GetEnvironmentVariable("CTRACK_BACKUP_CS") ?? throw new InvalidOperationException("Set CTRACK_BACKUP_CS to the superuser's connection string"),
         "", "", Console.Out, Environment.GetEnvironmentVariable("CTRACK_FILES_PATH")).MissingAsync(default);
-    if (bad > 0) Console.Error.WriteLine($"{bad} documents have no file on the disk or were stored with another CTRACK_FILES_KEY. This backup can't bring them back.");
+    if (bad > 0) Console.Error.WriteLine($"{bad} documents have no file on the disk, are damaged or were stored with another CTRACK_FILES_KEY. This backup can't bring them back.");
     return bad > 0 ? 1 : 0;
 }
 
@@ -66,7 +66,7 @@ if (await new BeforeUpdate(BeforeUpdate.Folder, Console.Out).MakeAsync(connectio
     if (Environment.GetEnvironmentVariable("CTRACK_COPY_BEFORE_UPDATE") != "false")
     {
         Console.Error.WriteLine($"{noCopy} The update was not started and nothing was changed.");
-        Console.Error.WriteLine("Make room, or put the version from before back. To update without a copy: CTRACK_COPY_BEFORE_UPDATE=false in .env");
+        Console.Error.WriteLine("Make that possible, or put the version from before back. To update without a copy: CTRACK_COPY_BEFORE_UPDATE=false in .env");
         return 1;
     }
     Console.WriteLine($"{noCopy} Going on without, as CTRACK_COPY_BEFORE_UPDATE says.");

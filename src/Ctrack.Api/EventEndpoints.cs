@@ -84,19 +84,21 @@ public static class EventEndpoints
             await Cmd(c, t, "delete from app.recurring_costs where event_id = @id and active").P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             return;
         }
-        // The next date that isn't over; of a single event, its own.
-        const string due = "coalesce(app.event_day(@id, greatest(@on, current_date)), @on)";
+        // The next date that isn't over; null when the series is. Of a single event, its own.
+        const string due = "case when @unit is null then @on else app.event_day(@id, greatest(@on, current_date)) end";
         if (b.IntervalUnit is not null && !moved) await FollowAsync(c, t, id);
         var n = await Values(Cmd(c, t, $"""
             update app.recurring_costs set name = @title, expected_minor = @minor, currency = coalesce(@currency, currency), community_id = case when owner_id is null then community_id else @community end,
-              interval_unit = @unit, interval_count = @count, item_id = @item, next_due = case when @moved then {due} else next_due end
-            where event_id = @id and active
+              interval_unit = @unit, interval_count = @count, item_id = @item, next_due = case when @moved then coalesce({due}, next_due) else next_due end,
+              active = not @moved or ({due}) is not null
+            where event_id = @id and (active or (@moved and @unit is not null and ({due}) is not null))
             """), b).P("minor", b.ExpectedMinor, NpgsqlDbType.Bigint).P("currency", b.Currency?.Trim().ToUpperInvariant(), NpgsqlDbType.Text).P("moved", moved, NpgsqlDbType.Boolean).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
         // Paid already, or none yet. A single one that is paid isn't planned again.
         if (n == 0 && await Cmd(c, t, "select 1 from app.recurring_costs where event_id = @id").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync() is null)
             await Values(Cmd(c, t, $"""
                 insert into app.recurring_costs (owner_id, community_id, name, kind, interval_unit, interval_count, next_due, expected_minor, currency, item_id, event_id)
-                values (app.current_user_id(), @community, @title, 'cost', @unit, @count, {due}, @minor, coalesce(@currency, app.my_currency()), @item, @id)
+                select app.current_user_id(), @community, @title, 'cost', @unit, @count, n.due, @minor, coalesce(@currency, app.my_currency()), @item, @id
+                from (select {due} as due) n where n.due is not null
                 """), b).P("minor", b.ExpectedMinor, NpgsqlDbType.Bigint).P("currency", b.Currency?.Trim().ToUpperInvariant(), NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
     }
 

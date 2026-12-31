@@ -26,8 +26,6 @@ public sealed class BeforeUpdate(string directory, TextWriter say)
     /// <summary>Null: made, or nothing to copy. Otherwise why not; the update must not go on then.</summary>
     public async Task<string?> MakeAsync(string connectionString, string migrations, CancellationToken ct = default)
     {
-        if (!Directory.Exists(directory)) return null; // a stack file from before this, or not in a container
-        Tidy(DateTime.UtcNow);
         long size;
         await using (var data = NpgsqlDataSource.Create(connectionString))
         {
@@ -41,6 +39,9 @@ public sealed class BeforeUpdate(string directory, TextWriter say)
             await using var bytes = data.CreateCommand("select pg_database_size(current_database())");
             size = (long)(await bytes.ExecuteScalarAsync(ct))!;
         }
+        // Asked only now: a new database, or one that doesn't change, needs no folder.
+        if (!Directory.Exists(directory)) return $"There is no place for a copy of the database ({directory}): docker-compose.yml is from another version.";
+        Tidy(DateTime.UtcNow);
         foreach (var half in Directory.EnumerateFiles(directory, "*.part")) File.Delete(half);
         if (new DriveInfo(directory).AvailableFreeSpace < size) return $"There is not enough free space for a copy of the database ({size >> 20} MB).";
 
@@ -86,8 +87,8 @@ public sealed class BeforeUpdate(string directory, TextWriter say)
         await DoAsync($"revoke all on database \"{fresh}\" from public");
         await DoAsync($"grant connect on database \"{fresh}\" to ctrack_app, ctrack_worker, ctrack_admin");
         await DoAsync($"grant create on database \"{fresh}\" to ctrack_owner");
-        await DoAsync($"alter database \"{name}\" rename to \"{before}\"");
-        await DoAsync($"alter database \"{fresh}\" rename to \"{name}\"");
+        // Both names or none: broken off in between, there would be no database under the name that everything looks for.
+        await DoAsync($"begin; alter database \"{name}\" rename to \"{before}\"; alter database \"{fresh}\" rename to \"{name}\"; commit");
         say.WriteLine($"\nDone. Now start the version from before: put its docker-compose.yml back, or CTRACK_VERSION=<its number> into .env, then docker compose up -d");
         say.WriteLine($"When everything is well, delete the other one: docker compose exec postgres dropdb -U postgres {before}");
         return 0;

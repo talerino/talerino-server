@@ -31,7 +31,7 @@ Run exactly **one API container**: the upload rate limiter and the disabled-user
 
 `prepare` (`src/Ctrack.Migrator/Prepare.cs`, decisions/0013) runs before everything else. No network, root's id without root's rights but the one to look into the database's folder.
 
-- **Made once.** What neither `.env` nor the volume `keys` has is made and kept there. What stands in `.env` counts first, so servers from before go on with theirs.
+- **Made once.** What neither `.env` nor the volume `keys` has is made and kept there. What stands in `.env` counts first, so servers from before go on with theirs; what it replaces is said by name and kept beside it (`keys.env.before-<time>`).
 - **Never replaced.** If there is a database but its passwords or keys are gone, it stops with a message, and nothing starts. A key of a kind that is new in this version is made.
 - **Each container gets its own** in a volume that only it can read (`keys-api`, `keys-worker` ...), as a file `env` that `deploy/talerino.sh` reads at the start. The API can't see the console's or the owner's password, and `docker inspect` shows none. `deploy/plugins.test.sh` and `deploy/two-files.test.sh` prove it.
 - **PostgreSQL** gets the script that makes the roles, and their passwords, the same way; both are used at the first start only.

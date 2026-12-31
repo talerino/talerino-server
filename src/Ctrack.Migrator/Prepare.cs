@@ -17,7 +17,10 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
     public const string Kept = "keys.env";
     private const string SignIn = "CTRACK_SIGNIN_KEY", Public = "CTRACK_SIGNIN_PUBLIC_KEY", BankFile = "PLUGIN_BANK_KEY";
 
-    /// <summary>All there are. A new one is only added here.</summary>
+    /// <summary>
+    /// All there are. Whatever is missing on a server that has a database already stops the start. A name that is added here later needs an
+    /// exception in Make like the bank plugin's: servers from before can't have it yet.
+    /// </summary>
     public static readonly string[] Names =
     [
         "POSTGRES_PASSWORD", "CTRACK_OWNER_PASSWORD", "CTRACK_APP_PASSWORD", "CTRACK_WORKER_PASSWORD", "CTRACK_ADMIN_DB_PASSWORD", "CTRACK_ADMIN_IDENTITY_PASSWORD",
@@ -31,11 +34,28 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
 
     public int Run(string[] args, TextReader? input = null) => args switch
     {
-        [] => Make(),
+        [] => Alone(Make),
         ["show-keys"] => Show(),
-        ["import-plugin-key", "bank"] => Import((input?.ReadToEnd() ?? "").Trim()),
+        ["import-plugin-key", "bank"] => Alone(() => Import((input?.ReadToEnd() ?? "").Trim())),
         _ => Unknown(),
     };
+
+    /// <summary>Two at the same moment ("up" twice, or beside a release) would each make keys, and one of them would be lost.</summary>
+    private int Alone(Func<int> work)
+    {
+        Directory.CreateDirectory(Path.Combine(keys, "all"));
+        using var held = Hold(Path.Combine(keys, "all", ".lock"), DateTime.UtcNow.AddMinutes(1));
+        return work();
+    }
+
+    private static FileStream Hold(string path, DateTime until)
+    {
+        while (true)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (DateTime.UtcNow < until) { Thread.Sleep(200); }
+        }
+    }
 
     private int Unknown()
     {
@@ -48,13 +68,14 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
         var found = new Dictionary<string, string>(StringComparer.Ordinal);
         if (!File.Exists(KeptAt)) return found;
         foreach (var line in File.ReadAllLines(KeptAt))
-            if (line.IndexOf('=') is > 0 and var at) found[line[..at]] = line[(at + 1)..];
+            if (line.IndexOf('=') is > 0 and var at && at < line.Length - 1) found[line[..at]] = line[(at + 1)..];
         return found;
     }
 
     private int Make()
     {
         var kept = Read();
+        var first = !File.Exists(KeptAt);
         // PostgreSQL's own first start leaves this file. Whatever was stored so far was stored with the passwords and keys of then.
         // Listed and not only asked for: when it can't be looked at, that is an error and not "nothing there".
         bool used;
@@ -68,9 +89,9 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
             var value = Given(name) ?? kept.GetValueOrDefault(name) ?? (name == BankFile && File.Exists(BankAt) ? File.ReadAllText(BankAt).Trim() : null);
             if (value is null)
             {
-                // With keys kept here, one that isn't among them is of a kind that came with this version: nothing can depend on it yet.
-                // The bank plugin's only opens what people can set up again, and older servers have it in a file (start-stack.sh brings it).
-                if (used && kept.Count == 0 && name != BankFile) { missing.Add(name); continue; }
+                // What is kept here was once complete, so one that is gone was lost, and something may be stored with it.
+                // The bank plugin's came later than .env: servers from before have none, or one in a file (start-stack.sh brings it).
+                if (used && !(first && name == BankFile)) { missing.Add(name); continue; }
                 value = New(name);
                 made.Add(name);
             }
@@ -88,7 +109,14 @@ public sealed class Prepare(string keys, string database, string stack, Func<str
 
         if (Names.Any(n => kept.GetValueOrDefault(n) != now[n]))
         {
-            if (kept.Count > 0) File.Copy(KeptAt, KeptAt + ".before", overwrite: true);
+            if (!first)
+            {
+                // Each one stays: after two changes in a row the first is still the one that opens what is stored.
+                var before = $"{KeptAt}.before-{DateTime.UtcNow:yyyyMMddTHHmmssfff}";
+                File.Copy(KeptAt, before);
+                if (Names.Where(n => kept.TryGetValue(n, out var old) && old != now[n]).ToList() is { Count: > 0 } changed)
+                    say.WriteLine($"Taken from .env in place of what was kept: {string.Join(", ", changed)}. The ones of before are beside it, in {Path.GetFileName(before)}.");
+            }
             Write(KeptAt, string.Concat(Names.Select(n => $"{n}={now[n]}\n")), secret: true);
         }
         Deal(now);

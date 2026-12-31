@@ -229,4 +229,30 @@ public sealed class EventTests
         await a.PutAsJsonAsync($"/api/events/{id}", Course(null));
         Assert.Equal(D(Day(5, 31)), await DueAsync());
     }
+
+    /// <summary>Something that ended already may be written down with what it cost. Nothing of it is due, and it is not overdue either.</summary>
+    [Fact]
+    public async Task A_series_that_is_over_plans_no_cost()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync());
+        var a = api.As(await api.UserAsync("ana"));
+        var start = Today.AddMonths(-6);
+        object Course(DateOnly from, DateOnly? until, int? minor = 1000) => new { title = "Course", startsOn = D(from), intervalUnit = "month", repeatUntil = until is { } u ? D(u) : null, expectedMinor = minor, currency = "EUR" };
+        async Task<List<JsonElement>> PlansAsync() => [.. (await a.GetJsonAsync("/api/planned")).EnumerateArray()];
+        var id = (await a.PostJsonAsync("/api/events", Course(start, start.AddMonths(3)))).Id();
+        Assert.Empty(await PlansAsync());
+        // Also after a change of its dates or its cost.
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(start.AddDays(-1), start.AddMonths(3), 2000));
+        Assert.Empty(await PlansAsync());
+        // It goes on after all: the next one is due, not one that is over.
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(start.AddDays(-1), null, 2000));
+        Assert.True(string.CompareOrdinal(S(Assert.Single(await PlansAsync()), "nextDue"), D(Today)) >= 0);
+        // Moved into the past as a whole.
+        await a.PutAsJsonAsync($"/api/events/{id}", Course(start, start.AddMonths(2), 2000));
+        Assert.Empty(await PlansAsync());
+        // One date in the past stays as it was: it can still be paid.
+        await a.PostJsonAsync("/api/events", new { title = "Party", startsOn = D(start), expectedMinor = 500, currency = "EUR" });
+        Assert.Equal(D(start), S(Assert.Single(await PlansAsync()), "nextDue"));
+    }
 }

@@ -75,6 +75,12 @@ bad "$work/lost" "a document without its file" "1 documents that the database kn
 if docker compose run --rm --no-deps -T backup check-files < /dev/null > /dev/null 2>&1; then echo "The nightly backup would call this complete"; exit 1; fi
 db -d ctrack -c "delete from app.documents where title = 'Lost'" > /dev/null
 
+# The file is there and the key fits, but a part of it is damaged.
+docker run --rm -v ctrack_files:/f busybox sh -c "f=/f/${doc:0:2}/${doc//-/}; cp \$f /f/whole.part; printf x | dd of=\$f bs=1 seek=20 conv=notrunc 2> /dev/null"
+if docker compose run --rm --no-deps -T backup check-files < /dev/null > /dev/null 2>&1; then echo "A damaged document passed"; exit 1; fi
+docker run --rm -v ctrack_files:/f busybox sh -c "cat /f/whole.part > /f/${doc:0:2}/${doc//-/}; rm /f/whole.part"
+docker compose run --rm --no-deps -T backup check-files < /dev/null
+
 # The server got another key in .env: it says that the copy lacks the documents, although every file is there.
 sed -i "s|^CTRACK_FILES_KEY=.*|CTRACK_FILES_KEY=$(openssl rand -base64 32)|" .env
 docker compose up -d --force-recreate backup > /dev/null 2>&1
