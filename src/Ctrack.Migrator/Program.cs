@@ -19,6 +19,10 @@ if (args is ["backup"])
     return 0;
 }
 
+// Back to the database from before the newest update. In the service "backup".
+if (args is ["undo-update"])
+    return await new BeforeUpdate(BeforeUpdate.Folder, Console.Out).UndoAsync(Environment.GetEnvironmentVariable("CTRACK_BACKUP_CS") ?? throw new InvalidOperationException("Set CTRACK_BACKUP_CS to the superuser's connection string"), Console.In, Console.Error);
+
 // After the nightly backup: could this server's documents be opened again with what it has? In the service "backup", which sees both.
 if (args is ["check-files"])
 {
@@ -57,5 +61,15 @@ if (SignInLinks.Knows(args)) return await SignInLinks.RunAsync(connectionString,
 var directory = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "migrations");
 
 Console.WriteLine($"Talerino server, {Build.Name(Build.Text)}");
+if (await new BeforeUpdate(BeforeUpdate.Folder, Console.Out).MakeAsync(connectionString, directory) is { } noCopy)
+{
+    if (Environment.GetEnvironmentVariable("CTRACK_COPY_BEFORE_UPDATE") != "false")
+    {
+        Console.Error.WriteLine($"{noCopy} The update was not started and nothing was changed.");
+        Console.Error.WriteLine("Make room, or put the version from before back. To update without a copy: CTRACK_COPY_BEFORE_UPDATE=false in .env");
+        return 1;
+    }
+    Console.WriteLine($"{noCopy} Going on without, as CTRACK_COPY_BEFORE_UPDATE says.");
+}
 await Migrations.ApplyAsync(connectionString, directory, Console.Out);
 return 0;

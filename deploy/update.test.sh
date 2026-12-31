@@ -38,6 +38,22 @@ works() {
 update "$at/install.sh"; works
 cmp "$here/install.sh" "$at/install.sh" || fail "the script was not updated"
 
+in_updates() { docker run --rm -v ctrack_updates:/u:ro --entrypoint ls ghcr.io/talerino/talerino-server:ci /u; }
+if [ -n "$(in_updates)" ]; then
+  echo "== back to the copy from before the update"
+  send /api/accounts '{"name":"From after","currency":"EUR"}' > /dev/null
+  undo() { (cd "$at" && docker compose run --rm --no-deps -T backup undo-update <<< "$1"); }
+  if undo yes > "$work/out" 2>&1; then fail "undone while people work with it"; fi; grep -q "still uses the database" "$work/out" || fail "it doesn't say why"
+  (cd "$at" && docker compose stop caddy api worker admin backup > /dev/null 2>&1)
+  if undo no > /dev/null 2>&1; then fail "undone without a yes"; fi
+  undo yes || fail "undo-update"
+  (cd "$at" && docker compose up -d > /dev/null 2>&1); works
+  if curl -kfsS -b "$jar" https://localhost/api/accounts | grep -q "From after"; then fail "not the database from before"; fi
+  # Updated again just now, so there is one more.
+  [ "$(in_updates | grep -c '^before-.*\.dump$')" = 2 ] || fail "the copies: $(in_updates)"
+  (cd "$at" && docker compose exec -T postgres psql -U postgres -Atc "select count(*) from pg_database where datname like 'ctrack_replaced_%'" | grep -qx 1) || fail "the replaced database is gone"
+else echo "The published version has the same database already: no copy to try."; fi
+
 echo "== and once more, with the new one"
 update "$at/install.sh"; works
 [ ! -e "$at/unpack-web.sh" ] || fail "something of before is left"

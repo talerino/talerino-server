@@ -4,7 +4,7 @@
 #   curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh && bash install.sh
 # Usage: bash install.sh [folder]     (without one: ~/talerino)
 # It asks for the address and for the first person. Without questions: TALERINO_ADDRESS, TALERINO_EMAIL, TALERINO_NAME.
-# TALERINO_VERSION is a build number, like 112; without it the newest. docs/easy-install.md
+# TALERINO_VERSION is a build number, like 112; without it the newest stable one; "next" is the newest to try out. docs/easy-install.md
 set -euo pipefail
 umask 022
 
@@ -91,7 +91,7 @@ if $new; then
   mv .env.new .env
   umask 022
 fi
-sed -i "s/^CTRACK_VERSION=.*/CTRACK_VERSION=$version/" .env
+if grep -q "^CTRACK_VERSION=" .env; then sed -i "s/^CTRACK_VERSION=.*/CTRACK_VERSION=$version/" .env; else echo "CTRACK_VERSION=$version" >> .env; fi
 bash ensure-settings.sh
 
 # ---------- start ----------

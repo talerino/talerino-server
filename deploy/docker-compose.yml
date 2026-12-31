@@ -88,8 +88,10 @@ services:
     entrypoint: [talerino, migrator]
     environment:
       CTRACK_DOMAIN: ${CTRACK_DOMAIN:-localhost}   # for the links that `run --rm migrator reset-password` and `invite` print
+      CTRACK_COPY_BEFORE_UPDATE: ${CTRACK_COPY_BEFORE_UPDATE:-true}
     volumes:
       - keys-migrator:/run/talerino:ro
+      - updates:/data/updates   # a copy of the database before each update that changes it
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -183,6 +185,7 @@ services:
       - keys-backup:/run/talerino:ro   # also the keys that go into the encrypted copy, so that it can be restored
       - backups:/data/backups
       - files:/data/files:ro
+      - updates:/data/updates   # deletes them after 30 days, and puts one back ("undo-update")
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend]
@@ -279,6 +282,7 @@ volumes:
   apikeys: {}
   adminkeys: {}
   backups: {}
+  updates: {}
   files: {}
   plugin-bank: {}
   caddy_data: {}

@@ -4,7 +4,7 @@ name: public-images
 # only the website can change that, so a release can work for our own server and for nobody else. It fails then, and GitHub sends a mail.
 on:
   workflow_run:
-    workflows: [release]
+    workflows: [release, stable]
     types: [completed]
   schedule:
     - cron: "41 5 * * 2"
@@ -21,4 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with: { persist-credentials: false }
-      - run: bash deploy/public-images.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+      - env:
+          # What has just been published; weekly and by hand, what everybody gets.
+          VERSION: ${{ github.event.workflow_run.name == 'release' && 'next' || 'latest' }}
+        run: bash deploy/public-images.sh "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" "$VERSION"

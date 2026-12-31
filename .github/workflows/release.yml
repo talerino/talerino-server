@@ -2,6 +2,8 @@ name: release
 
 # Builds images to GitHub Container Registry and deploys to the server.
 # Run it by hand (Actions > release > Run workflow) or by pushing a tag like v0.1.0.
+# People see the result as a pre-release, "next": nobody gets it by itself. When it has proven itself, "stable" makes the same build the one
+# that everybody gets (stable.yml). docs/versions.md
 # Each release gets the next build number, like server-105 (docs/versions.md).
 # With a version: goes back (or forward) to that release. Nothing is built but the web app of builds up to 119; its images are there already, and the
 # stack files come from that version too, so they fit its images. docs/operations.md, Rollback.
@@ -95,7 +97,7 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/talerino-server:${{ github.sha }}
             ghcr.io/${{ github.repository_owner }}/talerino-server:${{ needs.number.outputs.build }}
-            ghcr.io/${{ github.repository_owner }}/talerino-server:latest
+            ghcr.io/${{ github.repository_owner }}/talerino-server:next
           cache-from: type=gha,scope=talerino-server
           cache-to: type=gha,mode=max,scope=talerino-server
 
@@ -124,7 +126,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with: { name: web, path: web.tgz, retention-days: 7, if-no-files-found: error }
 
-  # What deploy/install.sh fetches on other people's computers. After the images, so that "latest" never names a version that isn't there yet.
+  # What deploy/install.sh fetches on other people's computers. After the images, so that "next" never names a version that isn't there yet.
   setup:
     needs: [number, images]
     runs-on: ubuntu-latest
@@ -145,7 +147,7 @@ jobs:
       - run: |
           bash deploy/make-setup.sh "$BUILD" "$RUNNER_TEMP/setup"
           docker buildx build --platform linux/amd64,linux/arm64 --push -f deploy/setup.Dockerfile --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            -t "$IMAGE:$BUILD" -t "$IMAGE:latest" "$RUNNER_TEMP/setup"
+            -t "$IMAGE:$BUILD" -t "$IMAGE:next" "$RUNNER_TEMP/setup"
 
   # The only job with the key of the server. It runs nothing that was downloaded: it copies files and gives commands.
   deploy:
@@ -216,7 +218,7 @@ jobs:
           TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
           VERSION: ${{ needs.number.outputs.commit }}   # 40 hex digits, checked above
         run: |
-          ssh "$TARGET" "cd /opt/ctrack && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env && { grep -q '^GITHUB_OWNER=' .env || echo 'GITHUB_OWNER=' >> .env; } && sed -i 's/^GITHUB_OWNER=.*/GITHUB_OWNER=${IMAGES_FROM}/' .env"
+          ssh "$TARGET" "cd /opt/ctrack && { grep -q '^CTRACK_VERSION=' .env || echo 'CTRACK_VERSION=' >> .env; } && sed -i 's/^CTRACK_VERSION=.*/CTRACK_VERSION=${VERSION}/' .env && { grep -q '^GITHUB_OWNER=' .env || echo 'GITHUB_OWNER=' >> .env; } && sed -i 's/^GITHUB_OWNER=.*/GITHUB_OWNER=${IMAGES_FROM}/' .env"
           # An earlier version has no such script and no plugins.
           if [ -f deploy/start-stack.sh ]; then scp deploy/start-stack.sh "$TARGET:/opt/ctrack/" && ssh "$TARGET" 'bash /opt/ctrack/start-stack.sh'
           else ssh "$TARGET" 'cd /opt/ctrack && docker compose pull && docker compose up -d --remove-orphans && docker image prune -f'; fi
@@ -253,3 +255,34 @@ jobs:
           done
           # The app has only just been started: it gets a minute and a half to answer.
           curl -fsS --retry 30 --retry-all-errors --retry-delay 3 --retry-max-time 90 "https://$DOMAIN/health"
+
+  # After our own server runs it: for others to try out. The same files that "stable" shows to everybody later.
+  publish:
+    needs: [number, setup, deploy]
+    if: ${{ !inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.number.outputs.build }}
+        run: bash deploy/publish.sh next "$BUILD"
+
+  # The same image under the name people look for. ghcr.io stays the place that the stack file uses.
+  docker-hub:
+    needs: [number, deploy]
+    if: ${{ !inputs.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
+      - env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          BUILD: ${{ needs.number.outputs.build }}
+        run: bash deploy/docker-hub.sh "$BUILD" next

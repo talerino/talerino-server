@@ -77,6 +77,19 @@ The first needs curl and openssl, and nmap for the open ports. The second writes
 3. Migrations are forward-only and written so the previous version still runs on the new schema; a rollback never needs a database restore unless a migration itself destroyed data (none do).
 4. Fix forward on `main`, release again.
 
+### Undo an update
+
+Before an update changes the database, the migrator copies it to the volume `updates` on the same server: the newest three, for at most 30 days. It isn't a backup: it is lost with the server. If there is no room for it, the update doesn't start and nothing is changed.
+
+An earlier version normally works with the newer database (above), so this is only for an update that damaged something. What was entered since then is missing afterwards.
+
+```bash
+docker compose stop caddy api worker admin backup
+docker compose run --rm --no-deps backup undo-update      # shows from when the copy is, and asks
+```
+
+Then put the `docker-compose.yml` of the version from before back (or its number as `CTRACK_VERSION` into `.env`) and `docker compose up -d`. The replaced database stays under another name until you delete it; the command says how. The console's admin accounts and the documents aren't touched.
+
 ### Moving to another owner
 
 The images are at `ghcr.io/<owner>/`. The release sets `GITHUB_OWNER` in `.env` to the owner of the repository, after it has checked from the server that every image can be fetched; if not, it stops before it changes anything. The packages of a new owner start private: make each public (GitHub › the organisation › Packages › the package › Package settings › Change visibility), or give the server a token that may read them (`docker login ghcr.io`), and run the release again.
