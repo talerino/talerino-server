@@ -9,6 +9,8 @@ COPY src/ src/
 COPY db/ db/
 COPY plugins/ plugins/
 COPY web/csp.txt web/
+COPY deploy/Caddyfile deploy/
+COPY deploy/postgres/init-roles.sh deploy/postgres/
 
 FROM source AS build
 # From release.yml: the number of this build, its day, and the newest agents there are (docs/versions.md).

@@ -2,7 +2,7 @@
 Summary: How the ctrack VM is locked down: SSH keys only, firewall in two layers, the admin console and SSH behind a VPN, automatic security updates with reboots, and secrets kept out of reach. Each step says what it protects against, so you can judge changes later.
 Code: deploy/docker-compose.yml (ports, networks), deploy/.env.example (ADMIN_BIND), security/live-check.sh
 Related: install.md (the commands in order), security-privacy.md (what the app itself protects), tls-and-dns.md, operations.md
-Last updated: 2026-12-23
+Last updated: 2026-12-31
 
 ## What is exposed, by design
 
@@ -59,7 +59,7 @@ Instead of a VPN, the admin console can be served by Caddy at `https://<domain>:
 
 | Secret | Where it lives | Who can read it |
 |---|---|---|
-| Database passwords, worker credential key, key for documents, sign-in client secrets | `/opt/ctrack/.env` (mode 600, owner `deploy`) and your password manager | `deploy` and root on the server |
+| Database passwords, worker credential key, key for documents, sign-in client secrets | `/opt/ctrack/.env` (mode 600, owner `deploy`), and the volume `ctrack_keys` (root only); each container reads its own from a volume of its own and your password manager | `deploy` and root on the server |
 | `CTRACK_SIGNIN_KEY`, `CTRACK_PASSWORD_KEY` | `.env`, your password manager, encrypted in the backups | API and backup containers; the console gets only the public half of the first (auth.md) |
 | Sign-in cookie keys | Docker volume `apikeys` | API container |
 | Admin console cookie keys | Docker volume `adminkeys` | admin container |

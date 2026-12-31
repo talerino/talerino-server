@@ -1,5 +1,8 @@
-# Production stack for one small VM. Copy deploy/ to /opt/ctrack on the server,
-# create .env from .env.example, then: docker compose up -d
+# Talerino. This file is all it needs, with a file .env beside it that says where people open it:
+#   CTRACK_DOMAIN=budget.example.com
+# Then: docker compose up -d                                              (docs/easy-install.md)
+#       docker compose run --rm migrator invite you@example.com "Your name"
+# Passwords and keys are made at the first start. Everything else that .env can say: .env.example
 name: ctrack
 
 # How every plugin runs (docs/plugins.md): only asked, never asking. No database, no password, nothing it could write to, no other plugin in reach.
@@ -17,6 +20,46 @@ x-plugin: &plugin
 
 
 services:
+  # Runs before everything else and ends: makes the passwords and keys that .env doesn't have, once, and gives each container its own in a
+  # volume that no other one gets. No network. It needs root's id because the volumes belong to root, and of root's rights only the one to
+  # look into the database's folder: it must know whether there is a database already.
+  prepare:
+    image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
+    entrypoint: [talerino, prepare]
+    restart: "no"
+    network_mode: none
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:-}
+      CTRACK_CADDY_OPTION: ${CTRACK_CADDY_OPTION:-}
+      # From servers that have them in .env, or to bring an installation back. They count before what was made here.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      CTRACK_OWNER_PASSWORD: ${CTRACK_OWNER_PASSWORD:-}
+      CTRACK_APP_PASSWORD: ${CTRACK_APP_PASSWORD:-}
+      CTRACK_WORKER_PASSWORD: ${CTRACK_WORKER_PASSWORD:-}
+      CTRACK_ADMIN_DB_PASSWORD: ${CTRACK_ADMIN_DB_PASSWORD:-}
+      CTRACK_ADMIN_IDENTITY_PASSWORD: ${CTRACK_ADMIN_IDENTITY_PASSWORD:-}
+      CTRACK_WORKER_CREDENTIAL_KEY: ${CTRACK_WORKER_CREDENTIAL_KEY:-}
+      CTRACK_FILES_KEY: ${CTRACK_FILES_KEY:-}
+      CTRACK_SIGNIN_KEY: ${CTRACK_SIGNIN_KEY:-}
+      CTRACK_SIGNIN_PUBLIC_KEY: ${CTRACK_SIGNIN_PUBLIC_KEY:-}
+      CTRACK_PASSWORD_KEY: ${CTRACK_PASSWORD_KEY:-}
+      PLUGIN_BANK_KEY: ${PLUGIN_BANK_KEY:-}
+    volumes:
+      - keys:/keys/all
+      - keys-postgres:/keys/postgres
+      - keys-migrator:/keys/migrator
+      - keys-api:/keys/api
+      - keys-worker:/keys/worker
+      - keys-backup:/keys/backup
+      - keys-admin:/keys/admin
+      - keys-plugin-bank:/keys/plugin-bank
+      - web-settings:/keys/caddy
+      - pgdata:/data/postgres:ro   # only to see whether there is a database already
+
   postgres:
     image: postgres:17
     restart: unless-stopped
@@ -26,17 +69,14 @@ services:
     command: ["postgres", "-c", "jit=off", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic", "-c", "log_statement=none",
               "-c", "log_min_duration_statement=-1", "-c", "log_parameter_max_length=0", "-c", "log_parameter_max_length_on_error=0"]
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      CTRACK_OWNER_PASSWORD: ${CTRACK_OWNER_PASSWORD:?}
-      CTRACK_APP_PASSWORD: ${CTRACK_APP_PASSWORD:?}
-      CTRACK_WORKER_PASSWORD: ${CTRACK_WORKER_PASSWORD:?}
-      CTRACK_ADMIN_DB_PASSWORD: ${CTRACK_ADMIN_DB_PASSWORD:?}
-      CTRACK_ADMIN_IDENTITY_PASSWORD: ${CTRACK_ADMIN_IDENTITY_PASSWORD:?}
+      POSTGRES_PASSWORD_FILE: /docker-entrypoint-initdb.d/postgres-password
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - keys-postgres:/docker-entrypoint-initdb.d:ro   # used at the first start only: the script that makes the roles, and their passwords
+    depends_on:
+      prepare: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]   # not over the socket: that one answers while the first start is still at work
       interval: 5s
       retries: 20
     networks: [backend, admindb]
@@ -47,8 +87,9 @@ services:
     image: ghcr.io/${GITHUB_OWNER:-talerino}/talerino-server:${CTRACK_VERSION:-latest}
     entrypoint: [talerino, migrator]
     environment:
-      CTRACK_MIGRATOR_CS: Host=postgres;Database=ctrack;Username=ctrack_owner;Password=${CTRACK_OWNER_PASSWORD}
-      CTRACK_DOMAIN: ${CTRACK_DOMAIN:-}   # for the links that `run --rm migrator reset-password` and `invite` print
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:-localhost}   # for the links that `run --rm migrator reset-password` and `invite` print
+    volumes:
+      - keys-migrator:/run/talerino:ro
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -59,7 +100,6 @@ services:
     entrypoint: [talerino, api]
     restart: unless-stopped
     environment:
-      ConnectionStrings__App: Host=postgres;Database=ctrack;Username=ctrack_app;Password=${CTRACK_APP_PASSWORD};Maximum Pool Size=20   # each one costs memory, and the others need some of the database's 100
       Auth__OpenRegistration: ${CTRACK_OPEN_REGISTRATION:-false}
       Auth__AllowedEmails: ${CTRACK_ALLOWED_EMAILS:-}
       Auth__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
@@ -68,11 +108,9 @@ services:
       Auth__Entra__ClientSecret: ${ENTRA_CLIENT_SECRET:-}
       Auth__Entra__TenantId: ${ENTRA_TENANT_ID:-common}
       Auth__Entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
-      # Methods set up in the admin console (docs/auth.md). Without the keys the two above go on working.
-      Auth__SignInKey: ${CTRACK_SIGNIN_KEY:-}
-      Auth__PasswordKey: ${CTRACK_PASSWORD_KEY:-}
+      # Methods set up in the admin console (docs/auth.md); the keys for them come from "prepare".
       Auth__PrivateHosts: ${CTRACK_SIGNIN_PRIVATE_HOSTS:-}
-      Auth__Domain: ${CTRACK_DOMAIN:-}
+      Auth__Domain: ${CTRACK_DOMAIN:-localhost}
       Mail__Host: ${MAIL_HOST:-}   # docs/auth.md, "By email"; empty: no email is sent
       Mail__Port: ${MAIL_PORT:-587}
       Mail__User: ${MAIL_USER:-}
@@ -87,8 +125,8 @@ services:
       Receipts__MaxStoredMegabytes: ${RECEIPTS_MAX_STORED_MB:-200}
       Receipts__UploadsPerHour: ${RECEIPTS_UPLOADS_PER_HOUR:-100}
       Files__Path: /data/files
-      Files__Key: ${CTRACK_FILES_KEY:-}
     volumes:
+      - keys-api:/run/talerino:ro
       - apikeys:/data/keys
       - backups:/data/backups:ro
       - files:/data/files
@@ -101,13 +139,13 @@ services:
     entrypoint: [talerino, worker]
     restart: unless-stopped
     environment:
-      ConnectionStrings__Worker: Host=postgres;Database=ctrack;Username=ctrack_worker;Password=${CTRACK_WORKER_PASSWORD}
-      Worker__CredentialKey: ${CTRACK_WORKER_CREDENTIAL_KEY:?}
       Receipts__Azure__Endpoint: ${RECEIPTS_AZURE_ENDPOINT:-}
       Receipts__Azure__Key: ${RECEIPTS_AZURE_KEY:-}
       Receipts__KeepAppliedPhotosDays: ${RECEIPTS_KEEP_APPLIED_PHOTOS_DAYS:-30}
       Receipts__KeepUnappliedScansDays: ${RECEIPTS_KEEP_UNAPPLIED_SCANS_DAYS:-90}
       Rates__Address: ${RATES_ADDRESS:-}
+    volumes:
+      - keys-worker:/run/talerino:ro
     depends_on:
       migrator: { condition: service_completed_successfully }
     networks: [backend, edge, plug-example, plug-bank]
@@ -126,8 +164,8 @@ services:
     image: ghcr.io/talerino/talerino-plugin-bank:101
     environment:
       DOTNET_EnableDiagnostics: "0"   # no debugging socket and no memory dumps
-    secrets: [plugin_bank_key]
     volumes:
+      - keys-plugin-bank:/run/secrets:ro
       - plugin-bank:/data/plugin
     networks: [plug-bank, plug-bank-out]
 
@@ -139,13 +177,10 @@ services:
     restart: unless-stopped
     command: ["backup"]
     environment:
-      CTRACK_BACKUP_CS: Host=postgres;Database=ctrack;Username=postgres;Password=${POSTGRES_PASSWORD}
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       CTRACK_FILES_PATH: /data/files
-      CTRACK_FILES_KEY: ${CTRACK_FILES_KEY:-}   # goes into the encrypted copy, so that it can be restored; these two too
-      CTRACK_SIGNIN_KEY: ${CTRACK_SIGNIN_KEY:-}
-      CTRACK_PASSWORD_KEY: ${CTRACK_PASSWORD_KEY:-}
     volumes:
+      - keys-backup:/run/talerino:ro   # also the keys that go into the encrypted copy, so that it can be restored
       - backups:/data/backups
       - files:/data/files:ro
     depends_on:
@@ -158,17 +193,11 @@ services:
     entrypoint: [talerino, admin]
     restart: unless-stopped
     environment:
-      ConnectionStrings__AdminIdentity: Host=postgres;Database=ctrack_admin;Username=ctrack_admin_identity;Password=${CTRACK_ADMIN_IDENTITY_PASSWORD}
-      ConnectionStrings__AppDirectory: Host=postgres;Database=ctrack;Username=ctrack_admin;Password=${CTRACK_ADMIN_DB_PASSWORD}
       DataProtection__KeysPath: /data/keys
       Admin__TrustProxyHeaders: ${CTRACK_ADMIN_ALLOW:+true}
       Backups__KeySet: ${BACKUP_AGE_RECIPIENT:+true}
-      Files__KeySet: ${CTRACK_FILES_KEY:+true}
       Docker__Gate: http://docker-gate:8080
-      # The console seals secrets with the public half of the key and can't open one. It learns that there is a secret or a key, never which.
-      SignIn__PublicKey: ${CTRACK_SIGNIN_PUBLIC_KEY:-}
-      SignIn__PasswordKeySet: ${CTRACK_PASSWORD_KEY:+true}
-      SignIn__Domain: ${CTRACK_DOMAIN:-}
+      SignIn__Domain: ${CTRACK_DOMAIN:-localhost}
       SignIn__OpenRegistration: ${CTRACK_OPEN_REGISTRATION:-false}
       SignIn__AllowedEmails: ${CTRACK_ALLOWED_EMAILS:-}
       SignIn__Server__google__ClientId: ${GOOGLE_CLIENT_ID:-}
@@ -178,6 +207,7 @@ services:
       SignIn__Server__entra__TenantId: ${ENTRA_TENANT_ID:-common}
       SignIn__Server__entra__AllowedTenantIds: ${ENTRA_ALLOWED_TENANT_IDS:-}
     volumes:
+      - keys-admin:/run/talerino:ro
       - adminkeys:/data/keys
     ports:
       - "${ADMIN_BIND:-127.0.0.1}:8081:8080"
@@ -210,11 +240,11 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile, --watch]   # takes over new settings by itself
     environment:
-      CTRACK_DOMAIN: ${CTRACK_DOMAIN:?}
-      CTRACK_ADMIN_HOST: ${CTRACK_ADMIN_HOST:-${CTRACK_DOMAIN}}
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:-localhost}
+      CTRACK_ADMIN_HOST: ${CTRACK_ADMIN_HOST:-${CTRACK_DOMAIN:-localhost}}
       CTRACK_ACME_CA: ${CTRACK_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
-      CTRACK_CADDY_OPTION: ${CTRACK_CADDY_OPTION:-}
       CTRACK_ADMIN_ALLOW: ${CTRACK_ADMIN_ALLOW:-127.0.0.1/32}
     ports:
       - "80:80"
@@ -222,7 +252,7 @@ services:
       - "443:443/udp"
       - "8443:8443"   # admin console, only for CTRACK_ADMIN_ALLOW; drops everyone else
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - web-settings:/etc/caddy:ro   # deploy/Caddyfile, written by "prepare"
       - caddy_data:/data
       - caddy_config:/config
     depends_on: [api]
@@ -244,10 +274,6 @@ networks:
     internal: true
   plug-bank-out: {}
 
-secrets:
-  plugin_bank_key:
-    file: ./secrets/plugin-bank.key   # made by ensure-settings.sh
-
 volumes:
   pgdata: {}
   apikeys: {}
@@ -257,3 +283,13 @@ volumes:
   plugin-bank: {}
   caddy_data: {}
   caddy_config: {}
+  # Written by "prepare". The first holds all passwords and keys; each of the others is for one container.
+  keys: {}
+  keys-postgres: {}
+  keys-migrator: {}
+  keys-api: {}
+  keys-worker: {}
+  keys-backup: {}
+  keys-admin: {}
+  keys-plugin-bank: {}
+  web-settings: {}

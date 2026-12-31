@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Installs Talerino on a computer with Docker, or updates it: run it again in the same place and it fetches the newest version.
+# Optional: does what docs/easy-install.md describes with two files, and checks the computer first. Installs Talerino on a computer with
+# Docker, or updates it: run it again in the same place and it fetches the newest version.
 #   curl -fsSLO https://raw.githubusercontent.com/talerino/talerino-server/main/deploy/install.sh && bash install.sh
 # Usage: bash install.sh [folder]     (without one: ~/talerino)
 # It asks for the address and for the first person. Without questions: TALERINO_ADDRESS, TALERINO_EMAIL, TALERINO_NAME.
@@ -23,7 +24,7 @@ ask() { # <variable> <question> <default>
 # ---------- is everything here? ----------
 [ "$(uname -s)" = Linux ] || stop "Talerino runs on Linux. On Windows, run this inside WSL with Docker Desktop."
 case "$(uname -m)" in x86_64|amd64|aarch64|arm64) ;; *) stop "Talerino needs a 64-bit system; this one is $(uname -m)." "A Raspberry Pi 3 or newer works with the 64-bit Raspberry Pi OS.";; esac
-for tool in docker openssl tar sed grep; do command -v "$tool" > /dev/null || stop "$tool is missing. Docker: https://docs.docker.com/engine/install/"; done
+for tool in docker tar sed grep; do command -v "$tool" > /dev/null || stop "$tool is missing. Docker: https://docs.docker.com/engine/install/"; done
 docker info > /dev/null 2>&1 || stop "Docker doesn't answer. Start it, or add yourself to the group \"docker\" and sign in again."
 docker compose version > /dev/null 2>&1 || stop "Docker Compose is missing: https://docs.docker.com/compose/install/"
 
@@ -43,10 +44,6 @@ if $new; then
   ask TALERINO_ADDRESS "Address" localhost
   TALERINO_ADDRESS=${TALERINO_ADDRESS,,}
   [[ "$TALERINO_ADDRESS" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || stop "Only the name or the number, without https:// and without a path."
-  # What Caddy has to know when no public certificate is possible (Caddyfile).
-  caddy=
-  if [[ "$TALERINO_ADDRESS" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then caddy="default_sni $TALERINO_ADDRESS"
-  elif [[ "$TALERINO_ADDRESS" != *.* || "$TALERINO_ADDRESS" =~ \.(local|lan|home|internal|localhost|localdomain|home\.arpa|fritz\.box)$ ]]; then caddy=local_certs; fi
   ask TALERINO_EMAIL "Your e-mail address, to sign in with" ""
   [[ "$TALERINO_EMAIL" =~ ^[^[:space:]@,]+@[^[:space:]@,]+$ ]] || stop "That is not an e-mail address."
   ask TALERINO_NAME "Your name" "${TALERINO_EMAIL%%@*}"
@@ -89,11 +86,7 @@ if $new && $pages; then bash unpack-web.sh "$files/web.tgz" web; fi
 # ---------- settings ----------
 if $new; then
   umask 077
-  sed -e "s|^CTRACK_DOMAIN=.*|CTRACK_DOMAIN=$TALERINO_ADDRESS|" -e "s|^#CTRACK_CADDY_OPTION=.*|CTRACK_CADDY_OPTION=$caddy|" -e "s|^CTRACK_ALLOWED_EMAILS=.*|CTRACK_ALLOWED_EMAILS=|" \
-    -e "s|^BACKUP_RCLONE_REMOTE=.*|BACKUP_RCLONE_REMOTE=|" "$files/.env.example" > .env.new
-  for key in POSTGRES_PASSWORD CTRACK_OWNER_PASSWORD CTRACK_APP_PASSWORD CTRACK_WORKER_PASSWORD CTRACK_ADMIN_DB_PASSWORD CTRACK_ADMIN_IDENTITY_PASSWORD CTRACK_WORKER_CREDENTIAL_KEY; do
-    made=$(openssl rand -base64 32); sed -i "s|^$key=.*|$key=$made|" .env.new
-  done
+  sed -e "s|^CTRACK_DOMAIN=.*|CTRACK_DOMAIN=$TALERINO_ADDRESS|" "$files/.env.example" > .env.new
   printf '%s\n' "$TALERINO_EMAIL" "$TALERINO_NAME" > .first-person   # until the invitation is made, should something below fail
   mv .env.new .env
   umask 022
@@ -124,9 +117,10 @@ if [ -s .first-person ]; then
   docker compose run --rm -T migrator invite "$email" "$name" < /dev/null
   rm .first-person
   cat <<END
-Open that link to choose your password.$(! grep -q '^CTRACK_CADDY_OPTION=.' .env && [ "$address" != localhost ] || printf '\n%s' "The browser will warn about the certificate, because no public one exists for this address. That is expected here.")
+Open that link to choose your password.$(! docker compose exec -T caddy grep -qE '^[[:space:]]*(local_certs|default_sni )' /etc/caddy/Caddyfile || printf '\n%s' "The browser will warn about the certificate, because no public one exists for this address. That is expected here.")
 
-Keep a copy of $folder/.env in your password manager. Without it, stored documents and passwords can't be opened, not even from a backup.
+Keep a copy of the passwords and keys in your password manager. Without them, stored documents can't be opened and nobody can sign in, not even from a backup:
+  cd $folder && docker compose run --rm prepare show-keys
 
 Later:
   Update            bash $folder/install.sh $folder

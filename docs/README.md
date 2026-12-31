@@ -13,7 +13,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 
 | File | Summary | Read it when… | Main code |
 |---|---|---|---|
-| [easy-install.md](easy-install.md) | One script for any Linux computer with Docker: addresses, updating, removing | Installing at home; changing the installer | `deploy/install.sh` |
+| [easy-install.md](easy-install.md) | Two files for any computer with Docker: addresses, updating, removing | Installing at home; changing the stack file, the installer or what is made at the first start | `deploy/docker-compose.yml`, `src/Ctrack.Migrator/Prepare.cs`, `deploy/install.sh` |
 | [demo.md](demo.md) | A server for visitors: an account with sample data for each, deleted after two hours | The demo, the sample data | `src/Ctrack.Api/DemoEndpoints.cs`, `Data/sample.sql` |
 | [install.md](install.md) | Step-by-step installation on a Vultr VM: accounts, server, DNS, hardening, VPN, sign-in, deploys, certificate, first admin, backups, security checks | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
 | [tls-and-dns.md](tls-and-dns.md) | Let's Encrypt certificates through Caddy, DNS and CAA records, staging CA, rate limits, certificate troubleshooting | Anything about HTTPS, certificates, DNS or the domain | `deploy/Caddyfile` |
@@ -61,5 +61,6 @@ Decisions (ADRs, in `decisions/`):
 - 0010 Plugins: described, only asked, drawn by Talerino
 - 0011 One image for the server, one for each plugin
 - 0012 Plugins in repositories of their own
+- 0013 Passwords and keys are made at the first start
 
 History: [CHANGELOG.md](CHANGELOG.md)

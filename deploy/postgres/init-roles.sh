@@ -7,6 +7,10 @@
 #   ctrack_admin           admin console's view of the user database (directory and health only)
 #   ctrack_admin_identity  owns the separate admin-accounts database
 set -eu
+# From "prepare" (deploy/docker-compose.yml): the roles' passwords lie beside this script.
+if [ -r "$(dirname "$0")/env" ]; then
+  while IFS= read -r line; do export "$line"; done < "$(dirname "$0")/env"
+fi
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   -v owner_pw="$CTRACK_OWNER_PASSWORD" \

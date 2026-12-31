@@ -40,17 +40,11 @@ if grep -Fq "$first" said; then fail "the key was printed"; fi
 [ ! -e tab ] || fail "a backup without settings"
 run; [ "$(key)" = "$first" ] || fail "the key was changed"
 
-# A plugin's key: a file of its own, never in .env, never printed, never changed.
-[ "$(base64 -d < secrets/plugin-bank.key | wc -c)" = 32 ] || fail "not a plugin key of 32 bytes"
-[ "$(stat -c %a secrets) $(stat -c %a secrets/plugin-bank.key)" = "700 644" ] || fail "rights of the plugin's key"
-if grep -Fq "$(cat secrets/plugin-bank.key)" said .env; then fail "the plugin's key is somewhere else too"; fi
-bank=$(cat secrets/plugin-bank.key); run; [ "$(cat secrets/plugin-bank.key)" = "$bank" ] || fail "the plugin's key was changed"
-# Gone while what it protects is there: said, and not replaced by one that opens nothing.
-mv secrets/plugin-bank.key old.key
-if run VOLUMES="pgdata files plugin-bank"; then fail "a lost key was replaced without a word"; fi
-if run VOLUMES="pgdata files plugin-bank" ONCE="$t/asked"; then fail "a lost key was replaced when Docker answered only once"; fi
-grep -q "Restore it" said && [ ! -e secrets/plugin-bank.key ] || fail "nothing said about the lost key"
-mv old.key secrets/plugin-bank.key
+# A plugin's key is a file, and start-stack.sh takes it from there. Gone while what it protects is there: said, and not replaced by one that opens nothing.
+[ ! -e secrets ] || fail "a key for a plugin that nobody has"
+if run VOLUMES="pgdata files plugin-bank"; then fail "a lost key was passed over"; fi
+grep -q "Restore it" said || fail "nothing said about the lost key"
+mkdir secrets; echo k > secrets/plugin-bank.key; run VOLUMES="pgdata files plugin-bank" || { cat said; fail "with the plugin's key"; }
 
 # The keys for signing in: a pair that fits together, and none of them is ever changed or printed.
 value() { sed -n "s/^$1=//p" .env; }
@@ -79,8 +73,11 @@ for k in CTRACK_SIGNIN_KEY CTRACK_PASSWORD_KEY; do
   run; [ -n "$(value $k)" ] || fail "$k was not made"
 done
 
-# A first installation has no volumes, and an older version no such tables.
-echo A=1 > .env; run VOLUMES= STOPPED=1 || { cat said; fail "a first installation"; }; [ -n "$(value CTRACK_PASSWORD_KEY)" ] || fail "no keys at the first installation"
+# A new installation, before and after its first start: "prepare" makes the keys and keeps them, so there are none for .env.
+for volumes in "" "pgdata files keys"; do
+  echo A=1 > .env; run VOLUMES="$volumes" STOPPED=1 || { cat said; fail "a new installation"; }; [ "$(cat .env)" = A=1 ] || fail "keys in .env that belong in the volume"
+done
+# The version before had no such tables.
 echo A=1 > .env; run NEWER=f || { cat said; fail "the version before"; }; [ -n "$(value CTRACK_SIGNIN_KEY)" ] || fail "no keys after the version before"
 
 # Documents, but no key: stop, change nothing.

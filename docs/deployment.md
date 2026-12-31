@@ -11,13 +11,14 @@ Last updated: 2026-12-31
 | Service | Image | Networks | Published |
 |---|---|---|---|
 | postgres | `postgres:17` | backend, admindb (internal, no internet) | nothing |
+| prepare | same image, part `prepare` | none | runs before everything at every start, then exits: passwords, keys and the web server's settings (below) |
 | migrator | `ghcr.io/<owner>/talerino-server:<sha>`, part `migrator` | backend | runs once per start, then exits; also the server's commands `reset-password` and `invite` (operations.md) |
 | backup | same image, part `migrator`, argument `backup` | backend | makes encrypted copies on request (backups.md) |
 | api | same image, part `api` | backend, edge | through Caddy only; gives out the web app too |
 | worker | same image, part `worker` | backend, edge (internet for integrations) | nothing |
 | admin | same image, part `admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
 | docker-gate | same image, part `docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
-| plugin-… | `talerino-plugin-…`, with a number of its own | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md). `plugin-bank` also has `plug-bank-out`, a volume and the key `secrets/plugin-bank.key`, made by `ensure-settings.sh` |
+| plugin-… | `talerino-plugin-…`, with a number of its own | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md). `plugin-bank` also has `plug-bank-out`, a volume and a key from `prepare` |
 | caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
@@ -25,6 +26,19 @@ The API, worker and admin start only after the migrator has finished successfull
 Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
 
 **One image, several containers** (decisions/0011). `talerino-server` holds all five programs and the web app. The stack file says which part a container runs (`entrypoint: [talerino, api]`, started by `deploy/talerino.sh`), and gives each only its own passwords, networks and volumes: what a container may do comes from there, never from the image. Each plugin has an image and a repository of its own (plugins.md). The containers run as a non-root user (except `docker-gate`, see security-privacy.md) and listen on 8080 inside.
+
+### Passwords and keys
+
+`prepare` (`src/Ctrack.Migrator/Prepare.cs`, decisions/0013) runs before everything else. No network, root's id without root's rights but the one to look into the database's folder.
+
+- **Made once.** What neither `.env` nor the volume `keys` has is made and kept there. What stands in `.env` counts first, so servers from before go on with theirs.
+- **Never replaced.** If there is a database but its passwords or keys are gone, it stops with a message, and nothing starts. A key of a kind that is new in this version is made.
+- **Each container gets its own** in a volume that only it can read (`keys-api`, `keys-worker` ...), as a file `env` that `deploy/talerino.sh` reads at the start. The API can't see the console's or the owner's password, and `docker inspect` shows none. `deploy/plugins.test.sh` and `deploy/two-files.test.sh` prove it.
+- **PostgreSQL** gets the script that makes the roles, and their passwords, the same way; both are used at the first start only.
+- **Caddy** gets `deploy/Caddyfile` with what the address needs (a public certificate or its own), and takes a new one over by itself.
+- `docker compose run --rm prepare show-keys` prints them as lines for `.env`.
+- After changing one in `.env`: `docker compose up -d --force-recreate`, because the containers read them only when they start.
+- A new secret: a name in `Prepare.Names`, its container in `Deal`, a line in the stack file and in `.env.example`.
 
 The API gives out the web app from `/app/web` and sets the security headers on every answer (`src/Ctrack.Api/WebPages.cs`; the Content Security Policy is `web/csp.txt`). Caddy adds the certificate and `Strict-Transport-Security` and passes everything on.
 

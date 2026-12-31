@@ -10,5 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../db/migrations/*.sql" LinkBase="migrations" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Put into volumes by "prepare" -->
+    <None Include="../../deploy/Caddyfile;../../deploy/postgres/init-roles.sh" LinkBase="stack" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

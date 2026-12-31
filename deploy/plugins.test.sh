@@ -27,13 +27,22 @@ for i in sorted(on_server):
     must(stack["networks"][inside].get("internal") is True, "its inner network has no way out")
     must({n for n, x in nets.items() if inside in x} == {name, "api", "worker"} and (not p["hosts"] or {n for n, x in nets.items() if out in x} == {name}), "only the API and the worker reach it")
     own = p.get("storage") is not None
-    must(bool(s.get("volumes")) == own and bool(s.get("secrets")) == own, "has storage of its own exactly when its description says why")
-    for v in s.get("volumes", []): must(v["type"] == "volume" and [n for n, x in services.items() if any(w.get("source") == v["source"] for w in x.get("volumes", []))] == [name], "nobody else has its storage")
-    for k in s.get("secrets", []): must([n for n, x in services.items() if any(w["source"] == k["source"] for w in x.get("secrets", []))] == [name], "nobody else has its key")
+    key = f"keys-plugin-{i}"
+    must([v["source"] for v in s.get("volumes", [])] == ([key, name] if own else []) and not s.get("secrets"), "has a key and storage of its own exactly when its description says why")
+    who = lambda source: sorted(n for n, x in services.items() if any(w.get("source") == source for w in x.get("volumes", [])))
+    if own:
+        must(all(v["type"] == "volume" for v in s["volumes"]) and s["volumes"][0].get("read_only") is True, "its storage is a volume, and it can't change its key")
+        must(who(name) == [name], "nobody else has its storage")
+        must(who(key) == sorted([name, "prepare"]), "nobody else has its key but the step that makes it")
     must(not any(w in k.upper() for k in s.get("environment", {}) for w in ("PASSWORD", "KEY", "SECRET", "TOKEN", "CONNECTION")), "has no secret in its settings")
-made = open(os.path.join(sys.argv[2], "../deploy/ensure-settings.sh")).read()
-for i in on_server:
-    if plugins[i].get("storage"): assert i in made.split("for plugin in ")[1].split(";")[0].split(), f"plugin-{i}: ensure-settings.sh makes its key"
+# What "prepare" hands out: to each container its own volume, read only, and the one with everything to nobody.
+who = lambda source: {n: v.get("read_only", False) for n, x in services.items() for v in x.get("volumes", []) if v.get("source") == source}
+assert who("keys") == {"prepare": False}, "only prepare has all keys"
+for part in ("postgres", "migrator", "api", "worker", "backup", "admin"): assert who("keys-" + part) == {"prepare": False, part: True}, f"keys-{part}"
+assert who("web-settings") == {"prepare": False, "caddy": True}, "web-settings"
+first = services["prepare"]
+assert first.get("network_mode") == "none" and first.get("cap_drop") == ["ALL"] and first.get("cap_add") == ["DAC_READ_SEARCH"] and not first.get("ports"), "prepare is alone"
+assert who("pgdata") == {"prepare": True, "postgres": False}, "pgdata"
 print("ok:", ", ".join(sorted(on_server)))
 P
 
@@ -51,8 +60,11 @@ chmod +x "$t/bin/docker"; export PATH="$t/bin:$PATH" LOG="$t/log"
 run() { : > "$LOG"; env "$@" bash "$t/stack/start-stack.sh" || fail "start-stack.sh"; }
 run RUNNING="plugin-a plugin-old" KNOWN="plugin-a plugin-b"
 grep -Fxq "compose --profile plugins pull" "$LOG" && grep -Fxq "compose up -d --remove-orphans" "$LOG" || fail "the core"
+[ ! -s "$t/stack/secrets/plugin-bank.key" ] && ! grep -q import-plugin-key "$LOG" || fail "a key that isn't there was taken over"
 grep -Fxq "compose --profile plugins up -d --no-start --no-deps plugin-a plugin-b" "$LOG" || fail "all of them are put there: $(cat "$LOG")"
 [ "$(grep -c ' start ' "$LOG")" = 1 ] && grep -Fxq "compose --profile plugins start plugin-a" "$LOG" || fail "only what ran is started: $(cat "$LOG")"
+mkdir "$t/stack/secrets"; echo k > "$t/stack/secrets/plugin-bank.key"; run RUNNING= KNOWN=plugin-a
+[ "$(grep -n import-plugin-key "$LOG" | cut -d: -f1)" -lt "$(grep -n 'up -d --remove-orphans' "$LOG" | cut -d: -f1)" ] || fail "the plugin's key comes before the start"
 for broken in "ps --services" "config --services"; do
   if env BROKEN="$broken" RUNNING=plugin-a KNOWN=plugin-a bash "$t/stack/start-stack.sh" > /dev/null 2>&1; then fail "a good release although Docker failed at: $broken"; fi
 done

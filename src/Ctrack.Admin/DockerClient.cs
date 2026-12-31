@@ -30,6 +30,7 @@ public sealed class DockerClient(IHttpClientFactory clients, IConfiguration conf
         ("admin", "Admin console", "This console."),
         ("caddy", "Web server", "Public access and the certificate."),
         ("docker-gate", "Docker gate", "Allows this console to monitor and restart the other services."),
+        ("prepare", "Preparation", "Runs once before the others: passwords, keys and the web server's settings."),
         ("migrator", "Database update", "Runs once when a new version is started."),
     ];
 

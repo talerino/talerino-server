@@ -9,9 +9,8 @@ age-keygen -o "$work/key.txt" 2> /dev/null
 files_key=Q8W1aLEtPrho1oKk1RnbfXqg6nwNGdOsfiRw7lvdTe4=
 doc=094ba730-b081-4455-a0b6-de24c3d7fb09 wrapped=016dff4b7c0f5a1c2f7b15bac7175f08bd925494bbcce8be4919272312a8dc60f159317262488331aba6ef926f78562fac23617aca0764e11f118fcbeaf356ff06
 sealed=Q1RGMb0MbijNfu85m5+UhKrylqLQXkmKYTNDoTpdGAvsQRE=
-sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e "s|^CTRACK_FILES_KEY=.*|CTRACK_FILES_KEY=$files_key|" \
-    -e 's/^CTRACK_SIGNIN_KEY=.*/CTRACK_SIGNIN_KEY=ci+signin=/' -e 's/^CTRACK_PASSWORD_KEY=.*/CTRACK_PASSWORD_KEY=1:ci+password=/' \
-    -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example > .env
+{ sed -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example
+  printf '%s\n' "CTRACK_FILES_KEY=$files_key" CTRACK_SIGNIN_KEY=ci+signin= CTRACK_PASSWORD_KEY=1:ci+password=; } > .env
 docker compose up -d --quiet-pull --pull missing backup
 db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
 db -d ctrack -c "insert into app.users (email, display_name) values ('ana@example.com', 'Ana Marked')" > /dev/null
@@ -78,14 +77,14 @@ db -d ctrack -c "delete from app.documents where title = 'Lost'" > /dev/null
 
 # The server got another key in .env: it says that the copy lacks the documents, although every file is there.
 sed -i "s|^CTRACK_FILES_KEY=.*|CTRACK_FILES_KEY=$(openssl rand -base64 32)|" .env
-docker compose up -d backup > /dev/null 2>&1
+docker compose up -d --force-recreate backup > /dev/null 2>&1
 db -d ctrack -c "delete from app.system_backups; insert into app.system_backups default values" > /dev/null
 for i in $(seq 1 60); do lacks=$(db -d ctrack -c "select missing_files || ' ' || with_files from app.system_backups where finished_at is not null"); [ -z "$lacks" ] || break; sleep 2; done
 [ "$lacks" = "1 false" ] || { echo "Expected one document to be missing, got '$lacks'"; exit 1; }
 
 # Without a valid key there is no copy, readable or not.
 sed -i 's/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=/' .env
-docker compose up -d backup > /dev/null 2>&1
+docker compose up -d --force-recreate backup > /dev/null 2>&1
 db -d ctrack -c "insert into app.system_backups default values" > /dev/null
 for i in $(seq 1 30); do
   error=$(db -d ctrack -c "select error from app.system_backups order by requested_at desc limit 1"); [ -z "$error" ] || break; sleep 2

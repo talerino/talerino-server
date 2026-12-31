@@ -6,7 +6,7 @@ set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f stranger > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 fail() { echo "FAILED: $1"; docker compose logs docker-gate | tail -n 30; exit 1; }
-sed -e 's/^\([A-Z_]*PASSWORD\|CTRACK_WORKER_CREDENTIAL_KEY\)=$/\1=ci-only-secret/' -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' .env.example > .env
+{ sed 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' .env.example; echo POSTGRES_PASSWORD=ci-only-secret; } > .env
 docker run -d --name stranger busybox sleep 600 > /dev/null
 docker compose up -d --quiet-pull --pull missing --wait postgres
 docker compose up -d --pull missing docker-gate
@@ -51,7 +51,7 @@ done
 # The services that face the internet share no network with the console or the gate; the console still has one with the database.
 docker compose config --format json | python3 -c '
 import json, sys
-n = {name: set(s["networks"]) for name, s in json.load(sys.stdin)["services"].items()}
+n = {name: set(s.get("networks", {})) for name, s in json.load(sys.stdin)["services"].items()}
 assert not n["api"] & (n["admin"] | n["docker-gate"]), "api"
 assert not n["worker"] & (n["admin"] | n["docker-gate"]), "worker"
 assert not n["caddy"] & n["docker-gate"] and n["admin"] & n["docker-gate"] == {"gatenet"}, "gate"

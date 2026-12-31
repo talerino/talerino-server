@@ -37,10 +37,12 @@ grep -q "64-bit system" "$work/out"; rm "$work/bin/uname"
 echo "== a new installation"
 TALERINO_ADDRESS=localhost TALERINO_EMAIL=ana@example.com TALERINO_NAME="Ana Demo" run | tee "$work/out"
 [ "$(stat -c %a "$at/.env")" = 600 ] || fail ".env can be read by others"
-! grep -Eq '^(POSTGRES|CTRACK)_[A-Z_]*(PASSWORD|KEY)=$' "$at/.env" || fail "a secret is empty"
+if grep -Eq '^[A-Z_]*(PASSWORD|_KEY)=.' "$at/.env"; then fail "a secret is in .env, although it is kept in a volume"; fi
+keys() { (cd "$at" && docker compose run --rm -T prepare show-keys < /dev/null 2> /dev/null); }
+keys > "$work/keys"; [ "$(wc -l < "$work/keys")" = 11 ] || fail "not all keys are kept: $(cut -d= -f1 "$work/keys")"
 [ ! -e "$at/.first-person" ]
 # Nothing secret on the screen.
-while IFS= read -r secret; do ! grep -Fq -- "$secret" "$work/out" || fail "a secret was printed"; done < <(sed -nE 's/^[A-Z_]*(PASSWORD|_KEY)=(.+)$/\2/p' "$at/.env")
+while IFS= read -r secret; do ! grep -Fq -- "$secret" "$work/out" || fail "a secret was printed"; done < <(cut -d= -f2- "$work/keys")
 
 echo "== the page, and the first person"
 get() { curl -kfsS --retry 10 --retry-all-errors --retry-delay 2 "$@"; }
@@ -58,6 +60,7 @@ echo "== the same script again is an update"
 cp "$at/.env" "$work/before"
 run | tee "$work/out"
 cmp "$work/before" "$at/.env" || fail "the settings changed"
+keys | cmp - "$work/keys" || fail "the keys changed"
 grep -q "up to date" "$work/out"
 curl -kfsS -b "$jar" https://localhost/api/accounts > /dev/null || fail "signed out by the update"
 
