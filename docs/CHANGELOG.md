@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The bank and the example plugin have repositories of their own. Nothing changes for whoever uses them: keys and data stay.
 - **If you run a server:** backups prove more. `deploy/restore-check.sh` opens every document and stops when a key is missing; the nightly backup and the console say when documents couldn't be brought back. Please run the check again with your newest backup.
 - Events with an expected cost: a date that is left out or after the last repetition is no longer due.
 - A shared forecast that starts from real figures takes them only from accounts shared with the same community.

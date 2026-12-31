@@ -118,7 +118,7 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/bank-plugin.test.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: database updates that were released stay as they are
         run: |
           git fetch -q --depth=1 origin 'refs/tags/server-*:refs/tags/server-*'
@@ -144,7 +144,6 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          target: server
           load: true
           tags: ghcr.io/talerino/talerino-server:ci
           cache-from: type=gha,scope=talerino-server
@@ -163,7 +162,6 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          target: server
           load: true
           tags: ghcr.io/talerino/talerino-server:ci
           cache-from: type=gha,scope=talerino-server
@@ -185,32 +183,14 @@ jobs:
         run: |
           docker build -q -t ghcr.io/talerino/talerino-server:ci .
           docker image ls ghcr.io/talerino/talerino-server:ci
-          for p in Example:example Bank:bank; do docker build -q --target plugin --build-arg "PROJECT=Ctrack.Plugin.${p%%:*}" -t "ghcr.io/talerino/ctrack-plugin-${p##*:}:ci" .; done
           bash deploy/make-setup.sh ci "$RUNNER_TEMP/setup"
           docker build -q -f deploy/setup.Dockerfile -t ghcr.io/talerino/ctrack-setup:ci "$RUNNER_TEMP/setup"
       - name: A new installation, and from the version that people have to this one
         run: |
           own=ghcr.io/talerino
-          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $own/ctrack-plugin-example:ci $own/ctrack-plugin-bank:ci $own/ctrack-setup:ci" install.test.sh update.test.sh
-
-  # The bank plugin with the real stack file and image: starts only with its key, keeps nothing readable, and reaches no database.
-  bank-plugin:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    needs: build-test
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
-        with:
-          context: .
-          target: plugin
-          build-args: PROJECT=Ctrack.Plugin.Bank
-          load: true
-          tags: ghcr.io/talerino/ctrack-plugin-bank:ci
-          cache-from: type=gha,scope=ctrack-plugin-bank
-      - run: bash deploy/bank-plugin.test.sh
+          plugins=$(grep -oE "$own/talerino-plugin-[a-z0-9]+:[0-9]+" deploy/docker-compose.yml | tr '\n' ' ')
+          for one in $plugins; do for try in 1 2 3 4; do docker pull -q "$one" && break; [ "$try" -lt 4 ]; sleep 15; done; done
+          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $plugins $own/ctrack-setup:ci" install.test.sh update.test.sh
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
@@ -323,7 +303,8 @@ jobs:
         run: |
           dotnet build src/Ctrack.Api -c Release
           # The example plugin, installed as the console does it.
-          ASPNETCORE_URLS=http://localhost:5090 nohup dotnet run --project src/Ctrack.Plugin.Example -c Release --no-launch-profile > "$RUNNER_TEMP/plugin.log" 2>&1 &
+          image=$(grep -oE 'ghcr\.io/talerino/talerino-plugin-example:[0-9]+' deploy/docker-compose.yml)
+          docker run -d --name plugin-example -p 5090:8080 "$image"
           psql -v ON_ERROR_STOP=1 -U postgres -d ctrack -c "insert into app.plugins (id) values ('example')"
           nohup dotnet run --project src/Ctrack.Api -c Release --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://localhost:5080/health && exit 0; sleep 2; done
@@ -340,7 +321,7 @@ jobs:
         run: find web/test-results -name error-context.md -exec sh -c 'echo "=== $1"; head -c 20000 "$1"' _ {} \;
       - name: API log
         if: failure()
-        run: cat "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/plugin.log"
+        run: cat "$RUNNER_TEMP/api.log"; docker logs plugin-example
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         if: always()
         with:
@@ -357,12 +338,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: build-test
-    strategy:
-      matrix:
-        include:
-          - { image: talerino-server, target: server }
-          - { image: ctrack-plugin-example, target: plugin, project: Ctrack.Plugin.Example }
-          - { image: ctrack-plugin-bank, target: plugin, project: Ctrack.Plugin.Bank }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0
@@ -371,10 +346,8 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          target: ${{ matrix.target }}
-          build-args: PROJECT=${{ matrix.project }}
           platforms: linux/amd64,linux/arm64   # as in release.yml
           pull: true   # always the newest patch of the .NET base images
           push: false
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          cache-from: type=gha,scope=talerino-server
+          cache-to: type=gha,mode=max,scope=talerino-server

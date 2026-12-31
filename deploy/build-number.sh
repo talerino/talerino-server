@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The line of build numbers (docs/versions.md): 101, 102, 103 ... for everything that is published. Used by the publishing workflows.
-#   build-number.sh take <server|ocr-agent|backup-agent|bank-agent>   the number for the commit that is checked out; the next free one, or the one it has
-#   build-number.sh newest <releases.json>                 the newest published agents, as lines name=number (0: none); the file is GitHub's list
+#   build-number.sh take <server|ocr-agent|backup-agent>   the number for the commit that is checked out; the next free one, or the one it has
+#   build-number.sh newest <releases.json>                 the newest published agents, as lines name=number (0: none); the file is GitHub's list, with the bank plugin's
 #   build-number.sh check <ocr-agent's> <backup-agent's> <bank-agent's>   stops a server release that would refuse programs nobody can replace yet
 #   build-number.sh find <101|server-101|commit>           the commit of an earlier release
 #   build-number.sh back <commit>                          what to know before going back to it
@@ -12,7 +12,7 @@ note() { echo "$*" >&2; }
 warn() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::$*"; else echo "Warning: $*"; fi; }
 
 take() {
-  case "$1" in server|ocr-agent|backup-agent|bank-agent) ;; *) note "Unknown: $1"; exit 2 ;; esac
+  case "$1" in server|ocr-agent|backup-agent) ;; *) note "Unknown: $1"; exit 2 ;; esac
   local commit refs own highest n lock try
   commit=$(git rev-parse HEAD)
   for try in $(seq 1 20); do
@@ -73,7 +73,7 @@ back() {
   newer=$(comm -13 <(git ls-tree --name-only "$target" db/migrations/ | sort) <(git ls-tree --name-only HEAD db/migrations/ | sort) | xargs -rn1 basename | paste -sd ' ')
   [ -z "$newer" ] || warn "The database may be newer than that server ($newer). It keeps working, but backups made since then need the newer server to be put back."
   number=$(git ls-remote "$remote" 'refs/tags/server-*' | sed -n "s#^$target[[:space:]]refs/tags/server-\([0-9]*\)\^{}\$#\1#p" | sort -n | tail -n 1)
-  for what in ocr-agent backup-agent bank-agent; do
+  for what in ocr-agent backup-agent; do
     [ $# = 0 ] || shift; version=${1:-0}; tag="$what-$version"
     [ "$version" -gt 0 ] || continue
     git fetch --quiet --depth=1 "$remote" "refs/tags/$tag:refs/tags/$tag"
@@ -87,6 +87,6 @@ case "${1:-}" in
   newest) newest "${2:?file}" ;;
   check) check "${2:?number}" "${3:?number}" "${4:-0}" ;;
   find) find_commit "${2:?number or commit}" ;;
-  back) back "${2:?commit}" "${3:-0}" "${4:-0}" "${5:-0}" ;;
+  back) back "${2:?commit}" "${3:-0}" "${4:-0}" ;;
   *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

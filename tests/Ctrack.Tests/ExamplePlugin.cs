@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
 using Ctrack.Plugins;
+using Record = Ctrack.Plugins.Record;
 
-namespace Ctrack.Example;
+namespace Ctrack.Tests;
 
 /// <summary>
-/// The pattern for a plugin (docs/plugins.md): a small list of things with a day and what they cost. It shows a form, a table, bars, facts,
+/// The example plugin as it is in its own repository, for the tests of pages and data: a small list of things with a day and what they cost. It shows a form, a table, bars, facts,
 /// data that Talerino keeps, and dates in the calendar.
 /// </summary>
 public sealed class ExamplePlugin : IPlugin

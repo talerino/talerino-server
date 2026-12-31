@@ -2,7 +2,7 @@
 Summary: Everything that is published (the server, Agent - OCR, Agent - Backup, Agent - Bank) gets the next number of one line, from 101. One file says which builds work together. Too old programs are told so and lose nothing.
 Code: compatibility.json, src/Ctrack.Versions/, deploy/build-number.sh, src/Ctrack.Api/VersionEndpoints.cs, src/Ctrack.Admin/Pages/Versions.cshtml, db/migrations/0032_build_numbers.sql, tests/contracts/, tests/Ctrack.Tests/VersionTests.cs
 Related: deployment.md, operations.md, receipt-agent.md, backups.md
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 ## The numbers
 
@@ -23,7 +23,7 @@ GitHub › Actions › Run workflow:
 | Server | `release` | approve `production` |
 | Agent - OCR | `agent`, tick *Publish it* | download it from Releases |
 | Agent - Backup | `backup-agent`, tick *Publish it* | download it from Releases |
-| Agent - Bank | `bank-agent`, tick *Publish it* | download it from Releases |
+| Agent - Bank | `release` in `talerino-plugin-bank`, which counts for itself | download it from that repository's Releases |
 
 *Only to try out* makes a pre-release: Talerino tells nobody to update to it. If it is good, untick "pre-release" on its page under Releases; it needs no new build.
 

@@ -9,8 +9,9 @@ public enum Fit { UpToDate, UpdateAvailable, UpdateNeeded, Unknown }
 /// <param name="Recommended">Older ones work, and their owner gets a hint.</param>
 /// <param name="Why">What the recommended one does better, after "build 105 ...".</param>
 /// <param name="NeedsServer">The oldest server this program can talk to; 0 also for servers from before the numbers.</param>
+/// <param name="Releases">Where it is published, if not with the server.</param>
 /// <param name="Before101">What was published before the numbers, oldest first. They count as 1, 2, 3 ...</param>
-public sealed record AgentRule(string Name, string OldestThatWorks, string Recommended, string Why, int NeedsServer, string[] Before101)
+public sealed record AgentRule(string Name, string OldestThatWorks, string Recommended, string Why, int NeedsServer, string[] Before101, string? Releases = null)
 {
     /// <summary>Where a build stands in the line, or null for a text nobody knows.</summary>
     public int? Count(string? version)
@@ -51,8 +52,11 @@ public sealed record Compatibility(string Releases, IReadOnlyDictionary<string, 
         return Parse(reader.ReadToEnd());
     }
 
+    /// <summary>Where a program can be downloaded: a plugin's is in the plugin's repository.</summary>
+    public string ReleasesOf(string agent) => Agents[agent].Releases ?? Releases;
+
     /// <summary>What a program that is too old is told.</summary>
-    public string TooOld(string agent) => $"This program is too old for the server. Install {Build.Name(Agents[agent].OldestThatWorks)} or later: {Releases}";
+    public string TooOld(string agent) => $"This program is too old for the server. Install {Build.Name(Agents[agent].OldestThatWorks)} or later: {ReleasesOf(agent)}";
 
     /// <summary>What the owner of a program is told about it, or null when there is nothing to do.</summary>
     public string? Hint(string agent, string? version, int? newest)
