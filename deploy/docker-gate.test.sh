@@ -51,7 +51,7 @@ done
 # The services that face the internet share no network with the console or the gate; the console still has one with the database.
 docker compose config --format json | python3 -c '
 import json, sys
-n = {name: set(s["networks"]) for name, s in json.load(sys.stdin)["services"].items()}
+n = {name: set(s.get("networks", {})) for name, s in json.load(sys.stdin)["services"].items()}
 assert not n["api"] & (n["admin"] | n["docker-gate"]), "api"
 assert not n["worker"] & (n["admin"] | n["docker-gate"]), "worker"
 assert not n["caddy"] & n["docker-gate"] and n["admin"] & n["docker-gate"] == {"gatenet"}, "gate"
