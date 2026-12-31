@@ -93,18 +93,34 @@
 </div>
 
 <h2>Registration</h2>
-<p class="muted intro">Applies to users who sign in with Google, Microsoft or another provider for the first time. Accounts with a password require an invitation.</p>
+<p class="muted intro">Applies to users who sign in with Google, Microsoft or another provider for the first time@(Model.Mail.Server is null ? ". Accounts with a password require an invitation, because this server has no mail server." : ", and to users who create an account with a password. They confirm their email address with a link.")</p>
 <form method="post" asp-page-handler="Join" class="settings">
     <label for="mode"><b>New users</b><span>Current server settings: @(Model.ServerOpen ? "open to all" : Model.ServerAddresses.Length > 0 ? $"only {Model.ServerAddresses}" : "closed").</span></label>
     <select id="mode" name="mode">
         <option value="server" selected="@(Model.Join.Open is null)">As defined in the server settings</option>
         <option value="list" selected="@(Model.Join.Open == false)">Only the addresses below</option>
-        <option value="open" selected="@(Model.Join.Open == true)">All users who can sign in with a provider</option>
+        <option value="open" selected="@(Model.Join.Open == true)">@(Model.Mail.Server is null ? "All users who can sign in with a provider" : "All users")</option>
     </select>
-    <label for="addresses"><b>Addresses</b><span>One per line. An address is accepted only if it has been verified by Google or by a Microsoft directory listed in the server settings. Invite all other users; they can connect their provider afterwards.</span></label>
+    <label for="addresses"><b>Addresses</b><span>One per line. An address is accepted only if it has been verified by Google, by a Microsoft directory listed in the server settings@(Model.Mail.Server is null ? "" : " or with a link sent by email"). Invite all other users; they can connect their provider afterwards.</span></label>
     <textarea id="addresses" name="addresses" rows="5" spellcheck="false">@string.Join("\n", Model.Join.Addresses ?? [])</textarea>
     <div><button type="submit" class="primary">Save</button></div>
 </form>
+
+<h2>Email</h2>
+@if (Model.Mail.Server is null)
+{
+    <p class="muted intro">No mail server is configured. With one, users can create an account themselves and reset a forgotten password by email. Enter MAIL_HOST, MAIL_USER, MAIL_PASSWORD and MAIL_FROM in the server's .env file and restart the server.</p>
+}
+else
+{
+    <p class="muted intro">Mail server: @Model.Mail.Server. It is defined in the server's .env file and cannot be changed here, so that access to this console never provides access to user accounts.</p>
+    <form method="post" asp-page-handler="Mail" class="filter">
+        <label>Email address<input name="to" type="email" required maxlength="320" autocomplete="off"></label>
+        <button type="submit" disabled="@(ViewData["Refresh"] is not null)">Send test email</button>
+    </form>
+    @if (Model.Mail.Testing) { <p class="muted" role="status">@(ViewData["Refresh"] is not null ? "Sending..." : "The app did not respond. Check its status under Services.")</p> }
+    else if (Model.Mail.TestedAt is { } at) { <p class="@(Model.Mail.Problem is null ? "ok" : "warn")" role="status">@(Model.Mail.Problem ?? "The mail server has accepted the test email. Check that it has arrived, also in the spam folder.") <span class="muted">@at.ToString("yyyy-MM-dd HH:mm") UTC</span></p> }
+}
 
 <h2>Invitations</h2>
 <p class="muted intro">For users who sign in with a password. The invitation creates a link that can be used once within 7 days and expires one hour after it is first opened. The user sets the password. The link creates a new account; existing users can add a password in their profile instead.</p>

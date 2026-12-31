@@ -49,6 +49,9 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Notifications>());
 builder.Services.AddSingleton<Sessions>();
 builder.Services.AddSingleton<Passwords>();
 builder.Services.AddSingleton<SignInTries>();
+builder.Services.AddSingleton<IMailSender, SmtpSender>();
+builder.Services.AddSingleton<Mail>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Mail>());
 builder.Services.AddSingleton<SignInEndpoints.LocalSignIn>();
 builder.Services.AddAuthorization();
 

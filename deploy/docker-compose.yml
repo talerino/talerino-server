@@ -73,6 +73,13 @@ services:
       Auth__PasswordKey: ${CTRACK_PASSWORD_KEY:-}
       Auth__PrivateHosts: ${CTRACK_SIGNIN_PRIVATE_HOSTS:-}
       Auth__Domain: ${CTRACK_DOMAIN:-}
+      Mail__Host: ${MAIL_HOST:-}   # docs/auth.md, "By email"; empty: no email is sent
+      Mail__Port: ${MAIL_PORT:-587}
+      Mail__User: ${MAIL_USER:-}
+      Mail__Password: ${MAIL_PASSWORD:-}
+      Mail__From: ${MAIL_FROM:-}
+      Mail__PerDay: ${MAIL_PER_DAY:-250}
+      Mail__Security: ${MAIL_SECURITY:-}
       Demo__Minutes: ${CTRACK_DEMO_MINUTES:-}   # docs/demo.md
       Links__Contact: ${CTRACK_CONTACT:-}
       Links__Privacy: ${CTRACK_PRIVACY_URL:-}

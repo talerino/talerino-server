@@ -187,6 +187,7 @@ Set in `.env`:
 | `CTRACK_DOMAIN` | `budget.example.com` |
 | `CTRACK_ACME_CA` | uncomment the staging line for the first start (step 9), then comment it out again |
 | `GITHUB_OWNER` | `talerino` |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`, `MAIL_FROM` | optional: a mail server, so that people can create an account and reset a password by email (auth.md, "By email") |
 | `CTRACK_ALLOWED_EMAILS` | the emails allowed to sign up, comma-separated (or `CTRACK_OPEN_REGISTRATION=true`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 6 |
 | `ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS` | from step 6; the tenant must be trusted (a tenant ID, not just `common`) or Microsoft users can't sign up |

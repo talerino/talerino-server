@@ -77,6 +77,7 @@ public sealed class SignInFactory(TestDatabase db, IReadOnlyDictionary<string, s
     public static readonly (string Private, string Public) Pair = NewPair();
     public TestDatabase Db => db;
     public FakeProviders Providers { get; } = new();
+    public FakeMails Mails { get; } = new();
     public string App => db.ConnectionString("ctrack_app");
     public string Super => db.ConnectionString("super");
 
@@ -104,7 +105,7 @@ public sealed class SignInFactory(TestDatabase db, IReadOnlyDictionary<string, s
             });
             if (settings is not null) c.AddInMemoryCollection(settings);
         });
-        builder.ConfigureTestServices(s => s.AddSingleton<ProviderClient>(sp => new Fake(sp.GetRequiredService<IConfiguration>(), Providers)));
+        builder.ConfigureTestServices(s => s.AddSingleton<IMailSender>(Mails).AddSingleton<ProviderClient>(sp => new Fake(sp.GetRequiredService<IConfiguration>(), Providers)));
     }
 
     public static async Task<SignInFactory> StartAsync(IReadOnlyDictionary<string, string?>? settings = null, string? local = "optional")

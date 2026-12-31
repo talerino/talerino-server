@@ -13,6 +13,7 @@ namespace Ctrack.Api;
 public sealed record PasswordSignIn(string? Email, string? Password, bool Replace = false);
 public sealed record CodeBody(string? Code);
 public sealed record RecoverBody(string? Email, string? Code, string? Password);
+public sealed record MailBody(string? Email);
 public sealed record LinkBody(string? Token);
 public sealed record AcceptLinkBody(string? Token, string? Name, string? Password, bool Replace = false);
 public sealed record ConfirmBody(string? Password, string? Code);
@@ -42,10 +43,12 @@ public static class SignInEndpoints
     public static void MapSignInEndpoints(this WebApplication app)
     {
         // What the sign-in page shows.
-        app.MapGet("/auth/methods", (SignInMethods methods, IConfiguration config, IHostEnvironment env) => Results.Ok(new
+        app.MapGet("/auth/methods", (SignInMethods methods, Mail mail, IConfiguration config, IHostEnvironment env) => Results.Ok(new
         {
             methods = methods.Now.Where(m => m.Kind is OpenIdKind).Select(m => new { id = m.Scheme, kind = m.Kind.Id, name = m.Name, host = m.Host }),
             password = methods.Local?.Name,
+            register = mail.Registers, // people make an account themselves, with a link sent to their address
+            mail = mail.On,
             dev = LedgerExtras.DevSignInEnabled(config, env),
             demoMinutes = Demo.Minutes(config),
             links = new { contact = Link(config["Links:Contact"], Uri.UriSchemeMailto), privacy = Link(config["Links:Privacy"]) },
@@ -111,7 +114,12 @@ public static class SignInEndpoints
             return Results.NoContent();
         });
 
-        // Links from an invitation or from the server's command. The secret comes in the body: it stands behind the # in the address.
+        // A link by email, to make an account or to set a new password. The answer is always the same: what is sent, and whether, is decided
+        // afterwards (Mail.cs), so nobody learns here who has an account or may join.
+        local.MapPost("/register", (MailBody b, HttpContext ctx, SignInTries tries, Mail mail) => AskMailAsync(ctx, tries, mail, mail.Registers, b.Email, "register"));
+        local.MapPost("/forgot", (MailBody b, HttpContext ctx, SignInTries tries, Mail mail) => AskMailAsync(ctx, tries, mail, mail.On, b.Email, "forgot"));
+
+        // Links from an invitation, an email or from the server's command. The secret comes in the body: it stands behind the # in the address.
         local.MapPost("/link", async (LinkBody b, HttpContext ctx, NpgsqlDataSource data, SignInTries tries) =>
         {
             if (await tries.NetworkAsync(ctx) is > 0 and var wait) return Wait(ctx, wait);
@@ -123,14 +131,16 @@ public static class SignInEndpoints
             if (await tries.NetworkAsync(ctx) is > 0 and var wait) return Wait(ctx, wait);
             if (Token(b.Token) is not { } token || await SignInSql.LinkAsync(data, token) is not { } link) return Results.BadRequest(LinkOver);
             if (!b.Replace && await Sessions.WhoAsync(ctx) is not null) return Results.Text(SomebodyElse, statusCode: StatusCodes.Status409Conflict);
-            var name = link.Kind == "invite" ? (b.Name ?? "").Trim() : link.Name;
-            if (link.Kind == "invite" && (name.Length is 0 or > 300 || name.Any(char.IsControl))) return Results.BadRequest("Enter your name.");
+            var isNew = link.Kind is "invite" or "register";
+            var name = isNew ? (b.Name ?? "").Trim() : link.Name;
+            if (isNew && (name.Length is 0 or > 300 || name.Any(char.IsControl))) return Results.BadRequest("Enter your name.");
             if (PasswordRules.Problem(b.Password, name, link.Email) is { } problem) return Results.BadRequest(problem);
             var hash = await passwords.HashAsync(b.Password!, ctx.RequestAborted);
             // The codes belong to the person, whose number is known only once the link is used: they are stored right after.
             if (await SignInSql.AcceptAsync(data, token, name, hash, []) is not { } user) return Results.BadRequest(LinkOver);
             sessions.Forget(user);
-            var codes = await signIn.NewCodesAsync(user);
+            // Not for a link that came by email to somebody who has an account: with new codes it would get past their second factor.
+            string[] codes = link.Kind == "forgot" ? [] : await signIn.NewCodesAsync(user);
             var account = (await SignInSql.LocalAsync(data, null, user))!;
             return Results.Ok(new { codes, next = await signIn.NextAsync(ctx, account) });
         });
@@ -351,6 +361,14 @@ public static class SignInEndpoints
     }
 
     private static string OffName(string provider) => provider.StartsWith("oidc:", StringComparison.Ordinal) && Uri.TryCreate(provider[5..], UriKind.Absolute, out var u) ? u.Host : SignInKind.Find(provider)?.Name ?? provider;
+
+    private static async Task<IResult> AskMailAsync(HttpContext ctx, SignInTries tries, Mail mail, bool on, string? typed, string want)
+    {
+        if (!on) return Results.NotFound("This server does not send emails for this purpose.");
+        if (PasswordRules.Address(typed) is not { } email || !MimeKit.MailboxAddress.TryParse(email, out var a) || a.Address != email) return Results.BadRequest("Enter a valid email address.");
+        if (await tries.MailAsync(ctx, email) is > 0 and var wait) return Wait(ctx, wait);
+        return mail.Ask(email, want) ? Results.NoContent() : Results.Text(Busy, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 
     /// <summary>The hash of a link's secret; null when it can't be one.</summary>
     internal static byte[]? Token(string? token) => token is { Length: 43 } && token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_') ? PairingCode.Hash(token) : null;

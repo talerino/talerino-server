@@ -49,6 +49,14 @@ public sealed class SignInTries(NpgsqlDataSource data, SignInKeys keys, IDataPro
         return SignInSql.TryAsync(data, networks, FreeFor(networks), [.. networks.Select(_ => MostSeconds)], null, 0);
     }
 
+    /// <summary>Before an email is sent: a few for an address, some more for a network. Counted for every address alike, whether anybody has it or not.</summary>
+    public Task<int> MailAsync(HttpContext ctx, string email)
+    {
+        var (small, large) = Networks(ctx.Connection.RemoteIpAddress);
+        byte[][] networks = [.. NetworkKeys("mail", small, large)];
+        return SignInSql.TryAsync(data, [keys.TryKey($"mail\n{small}\n{email}"), .. networks], [3, .. networks.Length == 1 ? new[] { 10 } : [10, 30]], [900, .. networks.Select(_ => 3600)], null, 0);
+    }
+
     /// <summary>For links that somebody signed in tries.</summary>
     public Task<int> PersonAsync(Guid user) => SignInSql.TryAsync(data, [keys.TryKey($"person\n{user}")], [FreePerNetwork], [MostSeconds], null, 0);
 

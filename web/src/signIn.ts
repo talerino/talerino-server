@@ -2,7 +2,7 @@
 import { api } from "./api";
 import { t } from "./t";
 
-export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; dev: boolean; /** A server for looking around: how long a visitor's account lasts. */ demoMinutes: number | null; /** As set by whoever runs the server. */ links: { contact: string | null; privacy: string | null } }
+export interface SignInWays { methods: { id: string; kind: string; name: string; host: string | null }[]; /** What signing in with a password is called; null: not offered. */ password: string | null; /** People can make an account themselves, with a link by email. */ register: boolean; /** A forgotten password can be reset by email. */ mail: boolean; dev: boolean; /** A server for looking around: how long a visitor's account lasts. */ demoMinutes: number | null; /** As set by whoever runs the server. */ links: { contact: string | null; privacy: string | null } }
 export type Step = "done" | "code" | "set-up";
 export interface Factor { secret: string; address: string }
 export interface MyMethod { id: string; kind: string; name: string; provider: string; connected: boolean; label: string | null; /** Off: switched off on this server at present. */ on: boolean; /** Whose server it is, when the console's user typed its address. */ host: string | null }
@@ -27,7 +27,10 @@ export const auth = {
   setUp: () => api.post<Factor>("/auth/local/set-up"),
   confirmSetUp: (code: string) => api.post<{ codes: string[] }>("/auth/local/set-up/confirm", { code }),
   recover: (email: string, code: string, password: string) => api.post("/auth/local/recover", { email, code, password: asTyped(password) }),
-  link: (token: string) => api.post<{ kind: "invite" | "reset"; email: string; name: string; /** Somebody is signed in in this browser. */ signedInAs: string | null }>("/auth/local/link", { token }),
+  /** Both answer the same whether or not anybody has the address. */
+  register: (email: string) => api.post("/auth/local/register", { email }),
+  forgot: (email: string) => api.post("/auth/local/forgot", { email }),
+  link: (token: string) => api.post<{ kind: "invite" | "reset" | "register" | "forgot"; email: string; name: string; /** Somebody is signed in in this browser. */ signedInAs: string | null }>("/auth/local/link", { token }),
   acceptLink: (token: string, name: string, password: string, replace: boolean) => api.post<{ codes: string[]; next: Step }>("/auth/local/link/accept", { token, name, password: asTyped(password), replace }),
 
   mine: () => api.get<MySignIn>("/api/sign-in"),

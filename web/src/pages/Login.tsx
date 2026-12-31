@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ApiError } from "../api";
 import { Logo } from "../icons";
 import { auth, refusal, type Factor, type Step } from "../signIn";
@@ -7,7 +7,7 @@ import { AskForm, CodeField, FactorSetUp, PasswordField, passwordHint, RecoveryC
 import { ErrorText } from "../ui";
 import { app, language, t, tx } from "../t";
 
-type View = { at: "start" } | { at: "code" } | { at: "set-up"; factor: Factor } | { at: "codes"; codes: string[] } | { at: "forgotten" };
+type View = { at: "start" } | { at: "code" } | { at: "set-up"; factor: Factor } | { at: "codes"; codes: string[] } | { at: "forgotten" } | { at: "register" } | { at: "sent"; what: "register" | "forgot" };
 
 /**
  * resume: the session ended while the app was open. Providers open in another tab, so that this one keeps what was typed.
@@ -41,11 +41,11 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
         {view.at === "start" && (
           <>
             {resume && !ways.data?.demoMinutes ? <p role="status">{t("Your session has ended. Sign in again. Your input has been kept.")}</p> : <p className="muted">{t("The management platform for your household, on your own server.")}</p>}
-            {window.location.pathname === "/join" && <p className="empty" role="status">{t("You have been invited to a community. Sign in to view the invitation. The invitation does not create an account: if you do not have one on this server, contact the person who invited you.")}</p>}
+            {window.location.pathname === "/join" && <p className="empty" role="status">{ways.data?.register ? t("You have been invited to a community. Sign in to view the invitation. If you do not have an account, create one first and then open the invitation link again.") : t("You have been invited to a community. Sign in to view the invitation. The invitation does not create an account: if you do not have one on this server, contact the person who invited you.")}</p>}
             {note && <p className="empty" role="status">{note}</p>}
             {error && !note && <p className="error" role="alert">{error}</p>}
             <ErrorText error={ways.error} />
-            {ways.data && <Ways ways={ways.data} resume={resume} email={email} setEmail={setEmail} next={next} forgotten={() => { setNote(null); setView({ at: "forgotten" }); }} />}
+            {ways.data && <Ways ways={ways.data} resume={resume} email={email} setEmail={setEmail} next={next} forgotten={() => { setNote(null); setView({ at: "forgotten" }); }} register={() => { setNote(null); setView({ at: "register" }); }} />}
           </>
         )}
         {view.at === "code" && <CodeStep next={done} back={back(t("Sign in with another account"))} />}
@@ -61,14 +61,31 @@ export function Login({ resume, onHold }: { resume?: boolean; onHold: (hold: boo
         )}
         {view.at === "codes" && <RecoveryCodes codes={view.codes} onDone={() => void done()} />}
         {view.at === "start" && <p className="muted small links"><ServerLinks /></p>}
-        {view.at === "forgotten" && <Forgotten email={email} setEmail={setEmail} back={back(t("Back"))} done={() => { setNote(t("Your new password has been set. Use it to sign in.")); setView({ at: "start" }); }} />}
+        {view.at === "register" && (
+          <AskForm button={t("Send link")} label={t("Create account")} below={back(t("Back"))} onSubmit={async () => { await auth.register(email); setView({ at: "sent", what: "register" }); }}>
+            <h2>{t("Create account")}</h2>
+            <p>{t("Enter your email address. You will receive a link to confirm it and choose a password.")}</p>
+            <EmailField email={email} setEmail={setEmail} />
+          </AskForm>
+        )}
+        {view.at === "sent" && (
+          <>
+            <h2>{t("Check your email")}</h2>
+            <p role="status">{view.what === "register"
+              ? tx("If {0} can be used to register, you will receive an email with a link within a few minutes. The link is valid for 24 hours.", <b>{email}</b>)
+              : tx("If there is an account for {0}, you will receive an email with a link within a few minutes. The link is valid for one hour.", <b>{email}</b>)}</p>
+            <p className="muted small">{t("If the email does not arrive, check your spam folder and the address you entered.")}</p>
+            {back(t("Back"))}
+          </>
+        )}
+        {view.at === "forgotten" && <Forgotten mail={ways.data?.mail ?? false} sent={() => setView({ at: "sent", what: "forgot" })} email={email} setEmail={setEmail} back={back(t("Back"))} done={() => { setNote(t("Your new password has been set. Use it to sign in.")); setView({ at: "start" }); }} />}
       </div>
     </main>
   );
 }
 
-function Ways({ ways, resume, email, setEmail, next, forgotten }: {
-  ways: { methods: { id: string; name: string; host: string | null }[]; password: string | null; dev: boolean; demoMinutes: number | null }; resume?: boolean; email: string; setEmail: (v: string) => void; next: (step: Step) => Promise<unknown>; forgotten: () => void;
+function Ways({ ways, resume, email, setEmail, next, forgotten, register }: {
+  ways: { methods: { id: string; name: string; host: string | null }[]; password: string | null; register: boolean; dev: boolean; demoMinutes: number | null }; resume?: boolean; email: string; setEmail: (v: string) => void; next: (step: Step) => Promise<unknown>; forgotten: () => void; register: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [dev, setDev] = useState("");
@@ -101,12 +118,10 @@ function Ways({ ways, resume, email, setEmail, next, forgotten }: {
             await next(step.next);
           }}
             below={<button type="button" className="plain" onClick={forgotten}>{t("Forgot your password?")}</button>}>
-            <div className="f">
-              <label htmlFor="sign-in-email">{t("Email address")}</label>
-              <input id="sign-in-email" name="username" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
+            <EmailField email={email} setEmail={setEmail} />
             <PasswordField label={t("Password")} value={password} onChange={setPassword} />
           </AskForm>
+          {ways.register && !resume && <button type="button" onClick={register}>{t("Create account")}</button>}
         </>
       )}
       {ways.dev && (
@@ -138,22 +153,40 @@ export function CodeStep({ next, back }: { next: () => Promise<unknown>; back?: 
   );
 }
 
-function Forgotten({ email, setEmail, back, done }: { email: string; setEmail: (v: string) => void; back: React.ReactNode; done: () => void }) {
+function EmailField({ email, setEmail }: { email: string; setEmail: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="f">
+      <label htmlFor={id}>{t("Email address")}</label>
+      <input id={id} name="username" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
+    </div>
+  );
+}
+
+function Forgotten({ mail, sent, email, setEmail, back, done }: { /** The server can send a link. */ mail: boolean; sent: () => void; email: string; setEmail: (v: string) => void; back: React.ReactNode; done: () => void }) {
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [byMail, setByMail] = useState(mail);
+  if (byMail) {
+    return (
+      <AskForm key="mail" button={t("Send link")} label={t("Reset password")} onSubmit={async () => { await auth.forgot(email); sent(); }}
+        below={<><button type="button" className="plain" onClick={() => setByMail(false)}>{t("Use a recovery code")}</button>{back}</>}>
+        <h2>{t("Forgot your password?")}</h2>
+        <p>{t("Enter your email address. You will receive a link to set a new password.")}</p>
+        <EmailField email={email} setEmail={setEmail} />
+      </AskForm>
+    );
+  }
   return (
-    <AskForm button={t("Set the new password")} label={t("Reset password")} onSubmit={async () => { await auth.recover(email, code, password); done(); }} below={back}>
+    <AskForm key="code" button={t("Set the new password")} label={t("Reset password")} onSubmit={async () => { await auth.recover(email, code, password); done(); }} below={back}>
       <h2>{t("Forgot your password?")}</h2>
-      <p>{t("{app} does not send emails. The following options are available:")}</p>
+      <p>{mail ? t("The following options are available:") : t("{app} does not send emails. The following options are available:")}</p>
       <ul className="plain-list">
         <li>{tx("{0} Use one of the ten codes you received when your account was created. Enter it here.", <b>{t("With a recovery code.")}</b>)}</li>
         <li>{tx("{0} If you have connected another method, e.g. Google, sign in with it and set a new password in your profile.", <b>{t("Another sign-in method.")}</b>)}</li>
         <li>{tx("{0} The server administrator can create a link on the server.", <b>{t("A link.")}</b>)}</li>
       </ul>
-      <div className="f">
-        <label htmlFor="recover-email">{t("Email address")}</label>
-        <input id="recover-email" name="username" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
-      </div>
+      <EmailField email={email} setEmail={setEmail} />
       <CodeField label={t("Recovery code")} recovery value={code} onChange={setCode} />
       <PasswordField label={t("New password")} fresh value={password} onChange={setPassword} hint={passwordHint} />
     </AskForm>

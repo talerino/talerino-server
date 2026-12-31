@@ -53,14 +53,19 @@ export function Welcome() {
     );
   }
   else {
-    const invited = link.data.kind === "invite";
+    const kind = link.data.kind;
+    const invited = kind === "invite" || kind === "register";
     inside = (
-      <AskForm button={invited ? t("Create account") : t("Set the new password")} label={invited ? t("Invitation") : t("New password")} onSubmit={async () => {
+      <AskForm button={invited ? t("Create account") : t("Set the new password")} label={invited ? t("Create account") : t("New password")} onSubmit={async () => {
         const r = await auth.acceptLink(secret, name ?? link.data.name, password, going);
-        setCodes({ list: r.codes, then: r.next });
+        // Whoever had an account keeps the codes they have.
+        if (kind !== "forgot") setCodes({ list: r.codes, then: r.next });
+        else if (r.next === "set-up") setCodes({ list: [], then: r.next });
+        else if (r.next === "code") setStep("code");
+        else void home();
       }}>
         <h2>{invited ? t("Welcome to {app}") : t("Set a new password")}</h2>
-        <p>{invited ? t("You have been invited. Choose a password that only you know. The person who invited you cannot see your password or your data.") : t("For {0}. All existing sessions will be signed out.", link.data.name || t("your account"))}</p>
+        <p>{kind === "register" ? t("Your email address is confirmed. Enter your name and choose a password.") : invited ? t("You have been invited. Choose a password that only you know. The person who invited you cannot see your password or your data.") : t("For {0}. All existing sessions will be signed out.", link.data.name || t("your account"))}</p>
         <div className="f">
           <label htmlFor="welcome-email">{t("This address is used for signing in")}</label>
           <input id="welcome-email" name="username" type="email" autoComplete="username" readOnly value={link.data.email} />
