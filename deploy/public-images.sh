@@ -7,11 +7,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 # Signed in nowhere, whoever runs this.
 DOCKER_CONFIG=$(mktemp -d); export DOCKER_CONFIG; trap 'rm -rf "${DOCKER_CONFIG:?}"' EXIT
 images="ctrack-setup $(grep -oE '/(talerino-server|ctrack-[a-z-]+):' "$here/docker-compose.yml" | tr -d '/:' | sort -u)"
+# Plugins have their own numbers, and are always ours.
+plugins=$(grep -oE 'ghcr\.io/talerino/talerino-plugin-[a-z0-9]+:[0-9]+' "$here/docker-compose.yml" | sort -u)
 bad=0
-for image in $images; do
+for image in $images $plugins; do
+  case "$image" in */*) at=$image ;; *) at="$from/$image:$version" ;; esac
   # A public one is refused too now and then, for a moment. A private one always is.
   for try in 1 2 3 4; do
-    if list=$(docker manifest inspect "$from/$image:$version" 2>&1); then break; fi
+    if list=$(docker manifest inspect "$at" 2>&1); then break; fi
     if [ "$try" = 4 ]; then
       echo "::error::$image can't be fetched without an account: ${list##*$'\n'}"
       echo "If it is private: Packages > $image > Package settings > Change visibility (docs/deployment.md)"; bad=1; continue 2

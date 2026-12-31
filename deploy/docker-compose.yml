@@ -4,6 +4,7 @@ name: ctrack
 
 # How every plugin runs (docs/plugins.md): only asked, never asking. No database, no password, nothing it could write to, no other plugin in reach.
 # deploy/plugins.test.sh compares each one with its plugin.json. They are made stopped; the admin console starts them.
+# Plugins have their own repositories and builds. Which build belongs to this server is written here, so that going back brings theirs back too.
 x-plugin: &plugin
   profiles: [plugins]
   restart: unless-stopped
@@ -106,16 +107,16 @@ services:
 
   plugin-example:
     <<: *plugin
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-plugin-example:${CTRACK_VERSION:-latest}
+    image: ghcr.io/talerino/talerino-plugin-example:101
     environment:
       DOTNET_EnableDiagnostics: "0"
     networks: [plug-example]
 
-  # Holds people's keys to their banks, sealed, and reads their accounts (docs/bank-plugin.md). Its own key is a file that no other container gets.
+  # Holds people's keys to their banks, sealed, and reads their accounts (github.com/talerino/talerino-plugin-bank). Its own key is a file that no other container gets.
   # Nothing of it is in a backup.
   plugin-bank:
     <<: *plugin
-    image: ghcr.io/${GITHUB_OWNER:-talerino}/ctrack-plugin-bank:${CTRACK_VERSION:-latest}
+    image: ghcr.io/talerino/talerino-plugin-bank:101
     environment:
       DOTNET_EnableDiagnostics: "0"   # no debugging socket and no memory dumps
     secrets: [plugin_bank_key]

@@ -19,6 +19,7 @@
     },
     "bank-agent": {
       "name": "Agent - Bank",
+      "releases": "https://github.com/talerino/talerino-plugin-bank/releases",
       "oldestThatWorks": "0.1.0",
       "recommended": "0.1.0",
       "why": "keeps the key to the bank on your computer",

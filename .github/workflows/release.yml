@@ -45,12 +45,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          # The bank's program is published with its plugin.
+          { gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100"; gh api --paginate "repos/talerino/talerino-plugin-bank/releases?per_page=100"; } | jq -s add > "$RUNNER_TEMP/releases.json"
           bash deploy/build-number.sh newest "$RUNNER_TEMP/releases.json" | tee "$RUNNER_TEMP/newest"
           OCR=$(sed -n 's/^ocr-agent=//p' "$RUNNER_TEMP/newest"); BACKUP=$(sed -n 's/^backup-agent=//p' "$RUNNER_TEMP/newest"); BANK=$(sed -n 's/^bank-agent=//p' "$RUNNER_TEMP/newest")
           if [ -n "$ASKED" ]; then
             COMMIT=$(bash deploy/build-number.sh find "$ASKED")
-            bash deploy/build-number.sh back "$COMMIT" "$OCR" "$BACKUP" "$BANK"
+            bash deploy/build-number.sh back "$COMMIT" "$OCR" "$BACKUP"
             echo "Going back to $ASKED, commit $COMMIT" >> "$GITHUB_STEP_SUMMARY"
           else
             bash deploy/build-number.sh check "$OCR" "$BACKUP" "$BANK"
@@ -67,12 +68,6 @@ jobs:
     if: ${{ !inputs.version }}
     runs-on: ubuntu-latest
     permissions: { contents: read, packages: write }
-    strategy:
-      matrix:
-        include:
-          - { image: talerino-server, target: server }
-          - { image: ctrack-plugin-example, target: plugin, project: Ctrack.Plugin.Example }
-          - { image: ctrack-plugin-bank, target: plugin, project: Ctrack.Plugin.Bank }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0; runs the few commands of the ARM image
@@ -86,9 +81,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
         with:
           context: .
-          target: ${{ matrix.target }}
           build-args: |
-            PROJECT=${{ matrix.project }}
             CTRACK_BUILD=${{ needs.number.outputs.build }}
             CTRACK_BUILD_DATE=${{ needs.number.outputs.date }}
             CTRACK_NEWEST_OCR_AGENT=${{ needs.number.outputs.ocr-agent }}
@@ -100,11 +93,11 @@ jobs:
           sbom: true          # SBOM attestation stored with the image in GHCR
           provenance: mode=max
           tags: |
-            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ needs.number.outputs.build }}
-            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+            ghcr.io/${{ github.repository_owner }}/talerino-server:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/talerino-server:${{ needs.number.outputs.build }}
+            ghcr.io/${{ github.repository_owner }}/talerino-server:latest
+          cache-from: type=gha,scope=talerino-server
+          cache-to: type=gha,mode=max,scope=talerino-server
 
   # Only for going back: up to build 119 the web app was not in the server's image, but copied to the server beside it.
   # Runs the packages of the web app's build, so it gets nothing: no environment, no secrets, a token that can only read.
@@ -190,6 +183,9 @@ jobs:
         run: |
           images=$(grep -oE '/(talerino-server|ctrack-[a-z-]+):' deploy/docker-compose.yml | tr -d '/:' | sort -u)
           [ -n "$images" ]
+          for image in $(grep -oE 'ghcr\.io/talerino/talerino-plugin-[a-z0-9]+:[0-9]+' deploy/docker-compose.yml || true); do
+            ssh -n "$TARGET" "docker manifest inspect $image > /dev/null" || { echo "::error::The server cannot fetch $image; nothing was changed there."; exit 1; }
+          done
           for owner in ${OWNERS,,}; do
             missing=
             for image in $images; do

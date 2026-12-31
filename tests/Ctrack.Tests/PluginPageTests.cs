@@ -3,10 +3,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Ctrack.Api;
-using Ctrack.Example;
 using Ctrack.Core;
 using Ctrack.Plugins;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,72 +12,18 @@ using Record = Ctrack.Plugins.Record;
 
 namespace Ctrack.Tests;
 
-/// <summary>What every plugin has to pass (docs/plugins.md). A new one is added to <see cref="Every"/> and to nothing else here.</summary>
+/// <summary>What Talerino lets a plugin do and show, whatever the plugin says (docs/plugins.md).</summary>
 public sealed class PluginRules
 {
-    private static readonly BankHost Bank = new();
-
-    /// <summary>With records as they could be after some use, for its pages to show, and what its own storage holds then.</summary>
-    private static readonly (IPlugin Plugin, List<Record> Used, Lazy<Task<Storage>>? Storage)[] Every =
-    [
-        (new ExamplePlugin(), [Record.Of("thing", "a", new { name = "Zajtrk", on = "2027-01-05", minor = 1250 }), Record.Of("thing", "b", new { name = "x", on = "2026-01-05" })], null),
-        (Bank.It, [Record.Of("setup", "country", new { code = "SI" })], new(Bank.ReadyAsync)),
-    ];
+    /// <summary>With records as they could be after some use. The real plugins do the same in their own repositories.</summary>
+    private static readonly List<Record> Used = [Record.Of("thing", "a", new { name = "Zajtrk", on = "2027-01-05", minor = 1250 }), Record.Of("thing", "b", new { name = "x", on = "2026-01-05" })];
     private static readonly DateOnly Today = new(2027, 1, 1);
 
-    public static TheoryData<string, string, bool, bool> Pages()
+    [Theory, InlineData("en"), InlineData("sl")]
+    public async Task Its_pages_can_be_drawn_and_everything_on_them_works(string language)
     {
-        var data = new TheoryData<string, string, bool, bool>();
-        foreach (var p in Plugin.All) foreach (var language in new[] { "en", "sl" }) foreach (var edit in new[] { true, false }) foreach (var used in new[] { true, false }) data.Add(p.Id, language, edit, used);
-        return data;
+        foreach (var edit in new[] { true, false }) foreach (var records in new[] { Used, [] }) await PluginCheck.PagesAsync(new ExamplePlugin(), language, Today, edit, records);
     }
-
-    /// <summary>As over the wire: what can't be written and read again doesn't count.</summary>
-    private static async Task<Answer> AskAsync(IPlugin plugin, Ask ask)
-    {
-        var asked = JsonSerializer.Deserialize<Ask>(JsonSerializer.Serialize(ask, Wire.Json), Wire.Json)!;
-        return JsonSerializer.Deserialize<Answer>(JsonSerializer.Serialize(await plugin.AnswerAsync(asked, default), Wire.Json), Wire.Json)!;
-    }
-
-    [Fact]
-    public void Every_plugin_is_here() => Assert.Equal(Plugin.All.Select(p => p.Id).Order(), Every.Select(e => e.Plugin.Id).Order());
-
-    [Theory, MemberData(nameof(Pages))]
-    public async Task Its_pages_can_be_drawn_and_everything_on_them_works(string id, string language, bool edit, bool used)
-    {
-        var about = Plugin.Find(id)!;
-        var (plugin, records, storage) = Every.Single(e => e.Plugin.Id == id);
-        var box = storage is null ? null : used ? await storage.Value : BankHost.NewSeat();
-        foreach (var page in about.Pages)
-        {
-            var ask = new Ask(page.Id, language, Today, edit, used ? [.. records.Where(r => page.Kinds.Contains(r.Kind))] : [], Address: $"https://budget.example.com/p/{id}/{page.Id}", Storage: box);
-            var answer = await AskAsync(plugin, ask);
-            Assert.Null(Check.Problem(about, ask, answer));
-            var forms = answer.Page!.Forms ?? [];
-            // Somebody who only looks on gets nothing to change something with.
-            var deeds = Deeds(answer.Page).ToList();
-            if (!edit) { Assert.Empty(deeds); Assert.Empty(forms); }
-            // Whatever is pressed, with the values that come with it, with nothing, and with nonsense: an answer that is allowed, never a failure.
-            foreach (var (what, values) in deeds.Concat(forms.Select(f => (f.Do, (Dictionary<string, string>?)f.Fields.ToDictionary(x => x.Name, x => x.Value ?? "")))))
-                foreach (var given in new[] { values ?? [], [], (values ?? []).ToDictionary(v => v.Key, _ => "-1; drop <b>") })
-                {
-                    var pressed = ask with { Do = what, Values = given };
-                    Assert.Null(Check.Problem(about, pressed, await AskAsync(plugin, pressed)));
-                }
-            var unknown = ask with { Do = "noSuchThing", Values = [] };
-            Assert.NotNull((await AskAsync(plugin, unknown)).Problem);
-        }
-        // Its texts are in the language that was asked for.
-        if (used && edit && about.Pages.Length > 0)
-        {
-            async Task<string> TextAsync(string l) => JsonSerializer.Serialize((await AskAsync(plugin, new Ask(about.Pages[0].Id, l, Today, true, records, Storage: box))).Page, Wire.Json);
-            Assert.NotEqual(await TextAsync("en"), await TextAsync("sl"));
-        }
-    }
-
-    private static IEnumerable<(string, Dictionary<string, string>?)> Deeds(PageView v) =>
-        v.Blocks.SelectMany(Acts).Append(v.Main).Where(a => a?.Do is not null).Select(a => (a!.Do!, a.Values));
-    private static IEnumerable<Act> Acts(Block b) => [.. b.Actions ?? [], .. (b.Cards ?? []).SelectMany(c => c.Actions ?? []), .. (b.Rows ?? []).SelectMany(r => r.Actions ?? []), .. (b.Steps ?? []).SelectMany(s => s.SelectMany(Acts))];
 
     private static readonly Plugin Allowed = Plugin.Parse("""
         {"contract":1,"id":"abc","name":{"en":"A","sl":"A"},"about":{"en":"B","sl":"B"},"runsOn":["server"],"may":["add:dates"],"hosts":["example.com"],
@@ -142,19 +86,18 @@ public sealed class PluginRules
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Answer>("""{"script":"x"}""", Wire.Json));
     }
 
-    /// <summary>The real API and the real program of the example, one asking the other.</summary>
+    /// <summary>The real API and the example, one asking the other.</summary>
     [Fact]
     public async Task A_page_from_end_to_end_with_data_that_Talerino_keeps()
     {
         if (TestDatabase.SuperConnectionString is null) return;
-        await using var program = new WebApplicationFactory<ExamplePlugin>();
         await using var api = new ApiFactory(await TestDatabase.CreateAsync());
         var other = new Other();
         PluginClient? way = null;
         var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddTransient(_ => way!)));
         await using var data = Npgsql.NpgsqlDataSource.Create(api.Db.ConnectionString("ctrack_app"));
         void Use(HttpClient http) => way = new PluginClient(http, null, new PluginRelay(new Db(data)), NullLogger<PluginClient>.Instance);
-        Use(program.CreateClient());
+        Use(new HttpClient(new PluginWay(new ExamplePlugin())));
         HttpClient As(Guid user) { var c = host.CreateClient(); c.DefaultRequestHeaders.Add(TestAuthHandler.Header, user.ToString()); c.DefaultRequestHeaders.Add(CsrfHeaderMiddleware.HeaderName, "1"); return c; }
         var (ana, bor, eva) = (await api.UserAsync("ana"), await api.UserAsync("bor"), await api.UserAsync("eva"));
         var (a, b, e) = (As(ana), As(bor), As(eva));
@@ -211,7 +154,7 @@ public sealed class PluginRules
         Assert.Equal("", await DatesAsync(a));
         other.Status = HttpStatusCode.InternalServerError;
         Assert.Contains("currently unavailable", await (await a.GetAsync(Page)).Content.ReadAsStringAsync());
-        Use(program.CreateClient());
+        Use(new HttpClient(new PluginWay(new ExamplePlugin())));
         Assert.Equal(2, await RowsAsync(a));
 
         // Switched off: the data waits. Uninstalled with its data: gone for everybody.

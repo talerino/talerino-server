@@ -1,8 +1,8 @@
 # Plugins
 Summary: Extras that not everybody needs, all built alike. A plugin is a description (`plugin.json`) and a container, or a program on the person's own computer, that is only asked. The admin installs it in the console, each person switches it on. Talerino works without any.
-Code: plugins/, src/Ctrack.Plugins/ (description, parts of a page, checks), src/Ctrack.PluginKit/, src/Ctrack.Plugin.Example/, src/Ctrack.Api/PluginEndpoints.cs, src/Ctrack.Api/PluginPages.cs, src/Ctrack.Api/SourceEndpoints.cs, src/Ctrack.Core/PluginClient.cs, src/Ctrack.Worker/PluginSources.cs, db/migrations/0043_plugin_sources.sql, web/src/sources.tsx, db/migrations/0042_plugin_records.sql, web/src/pages/PluginPage.tsx, web/src/plugins.ts, src/Ctrack.Admin/Pages/Plugins.cshtml, db/migrations/0041_plugins.sql, deploy/start-stack.sh, deploy/plugins.test.sh, web/src/pages/Plugins.tsx
-Related: superpowers/specs/2026-12-25-plugins-design.md, decisions/0010-plugins.md, bank-plugin.md (the first one), admin.md, security-privacy.md
-Last updated: 2026-12-25
+Code: plugins/, src/Ctrack.Plugins/ (description, parts of a page, checks), src/Ctrack.PluginKit/, src/Ctrack.Api/PluginEndpoints.cs, src/Ctrack.Api/PluginPages.cs, src/Ctrack.Api/SourceEndpoints.cs, src/Ctrack.Core/PluginClient.cs, src/Ctrack.Worker/PluginSources.cs, db/migrations/0043_plugin_sources.sql, web/src/sources.tsx, db/migrations/0042_plugin_records.sql, web/src/pages/PluginPage.tsx, web/src/plugins.ts, src/Ctrack.Admin/Pages/Plugins.cshtml, db/migrations/0041_plugins.sql, deploy/start-stack.sh, deploy/plugins.test.sh, web/src/pages/Plugins.tsx
+Related: superpowers/specs/2026-12-25-plugins-design.md, decisions/0010-plugins.md, decisions/0012-plugins-outside.md, the plugins themselves: github.com/talerino/talerino-plugin-example, github.com/talerino/talerino-plugin-bank, admin.md, security-privacy.md
+Last updated: 2026-12-31
 
 ## State
 
@@ -10,7 +10,7 @@ Built: descriptions, installing and removing, switching on for oneself, pages dr
 
 ## plugin.json
 
-`plugins/<id>/plugin.json`, read when Talerino is built; a mistake or an unknown field stops the build's tests. `src/Ctrack.Plugins/Plugin.cs` is the definition.
+`plugins/<id>/plugin.json` here, not in the plugin's repository: it is what Talerino lets the plugin do. A plugin that wants more needs a change here first. Read when Talerino is built; a mistake or an unknown field stops the build's tests. `src/Ctrack.Plugins/Plugin.cs` is the definition.
 
 | Field | |
 |---|---|
@@ -75,10 +75,20 @@ For plugins with the right `add:entries`. The plugin says which real accounts it
 
 A release puts every plugin's container on the server, stopped (`deploy/start-stack.sh`); running ones get the new version and go on. In the console, *Install* starts it, *Turn off* stops it, *Uninstall* stops it and keeps or deletes its settings and data. What it entered into accounts always stays. For a person, *Turn off* is a pause, and *Remove my data* deletes records, sources and storage. The Docker gate can start and stop `plugin-…` only; it can't make a container.
 
+## Where a plugin lives
+
+- In a repository of its own, `talerino-plugin-<id>`, with Talerino in the folder `core` as a git submodule at a fixed commit: from there it has the parts of a page and the check (`Ctrack.Plugins`), the program around it (`Ctrack.PluginKit`), and what its tests need (`PluginCheck` and the test server in `tests/Ctrack.Tests`). Those are its interface: a change to them has to keep plugins building, or they are changed together.
+- It publishes `ghcr.io/talerino/talerino-plugin-<id>:<number>`, for both processors. Its numbers start at 101 and have nothing to do with the server's.
+- **Which build a server runs is written in `deploy/docker-compose.yml`.** So a new build reaches people with the next server, after this repository's checks have run with it, and going back to an earlier server brings back the plugin it had.
+- What Talerino does with plugins is tested here with made-up ones (`SourcePlugin`, `ExamplePlugin` in the tests); what a plugin does, in its repository, also against the real server.
+
 ## A new plugin
 
-1. Copy `plugins/example` and `src/Ctrack.Plugin.Example`; write the description.
-2. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts. With storage of its own: a secret and a volume as `plugin-bank` has, and its id in the loop of `ensure-settings.sh`.
-3. Its project in `ctrack.slnx`, `ci.yml` and `release.yml`.
-4. Its `IPlugin` into `PluginRules.Every` (`tests/Ctrack.Tests/PluginPageTests.cs`) with a few records: every page is asked for in every language, empty and used, for people who may and may not change something, and everything on it is pressed.
-5. `bash deploy/plugins.test.sh` compares the stack file with the description; `PluginTests` checks the description.
+1. A repository like `talerino-plugin-example`. Its test calls `PluginCheck.PagesAsync` with a few records: every page in every language, empty and used, for people who may and may not change something, and everything on it is pressed.
+2. Here its description, `plugins/<id>/plugin.json`.
+3. A service `plugin-<id>` in `deploy/docker-compose.yml` with `<<: *plugin`, on its network `plug-<id>`, which the API and the worker join too; `plug-<id>-out` when it has hosts. With storage of its own: a secret and a volume as `plugin-bank` has, and its id in the loop of `ensure-settings.sh`.
+4. `bash deploy/plugins.test.sh` compares the stack file with the description; `PluginTests` checks the description.
+
+## A new build of a plugin
+
+Run `release` in its repository (the first time, make its package public), then write the number into `deploy/docker-compose.yml` here.

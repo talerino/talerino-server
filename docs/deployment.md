@@ -2,7 +2,7 @@
 Summary: How code gets from GitHub to the server: CI on every push, the release workflow that builds images and deploys over SSH after your approval, the agent release workflow, and the security workflows. One Vultr VM runs Docker Compose from /opt/ctrack.
 Code: .github/workflows/ (ci.yml, release.yml, agent.yml, security-live.yml), .github/dependabot.yml, Dockerfile, deploy/
 Related: install.md (setting it up), operations.md (running it), tls-and-dns.md, server-hardening.md, testing.md
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## The stack on the server
 
@@ -17,14 +17,14 @@ Last updated: 2026-12-30
 | worker | same image, part `worker` | backend, edge (internet for integrations) | nothing |
 | admin | same image, part `admin` | admindb, adminnet, gatenet | `ADMIN_BIND:8081` (VPN address) |
 | docker-gate | same image, part `docker-gate` | gatenet (internal) | nothing; holds Docker's socket for the console (security-privacy.md) |
-| plugin-… | `ctrack-plugin-…` | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md). `plugin-bank` also has `plug-bank-out`, a volume and the key `secrets/plugin-bank.key`, made by `ensure-settings.sh` |
+| plugin-… | `talerino-plugin-…`, with a number of its own | `plug-<id>` (internal) | nothing; stopped until installed in the console (plugins.md). `plugin-bank` also has `plug-bank-out`, a volume and the key `secrets/plugin-bank.key`, made by `ensure-settings.sh` |
 | caddy | `caddy:2` | edge, adminnet | 80, 443/tcp, 443/udp |
 
 The API, worker and admin start only after the migrator has finished successfully (`depends_on: service_completed_successfully`), so a failing migration never leaves the new code running against an old schema. Volumes: `pgdata` (database), `apikeys` and `adminkeys` (cookie keys), `caddy_data` and `caddy_config` (certificates).
 
 Run exactly **one API container**: the upload rate limiter and the disabled-user cache live in its memory. Scaling out needs a shared rate limiter and cache first.
 
-**One image, several containers** (decisions/0011). `talerino-server` holds all five programs and the web app. The stack file says which part a container runs (`entrypoint: [talerino, api]`, started by `deploy/talerino.sh`), and gives each only its own passwords, networks and volumes: what a container may do comes from there, never from the image. Each plugin has an image of its own (`--target plugin` in the `Dockerfile`). The containers run as a non-root user (except `docker-gate`, see security-privacy.md) and listen on 8080 inside.
+**One image, several containers** (decisions/0011). `talerino-server` holds all five programs and the web app. The stack file says which part a container runs (`entrypoint: [talerino, api]`, started by `deploy/talerino.sh`), and gives each only its own passwords, networks and volumes: what a container may do comes from there, never from the image. Each plugin has an image and a repository of its own (plugins.md). The containers run as a non-root user (except `docker-gate`, see security-privacy.md) and listen on 8080 inside.
 
 The API gives out the web app from `/app/web` and sets the security headers on every answer (`src/Ctrack.Api/WebPages.cs`; the Content Security Policy is `web/csp.txt`). Caddy adds the certificate and `Strict-Transport-Security` and passes everything on.
 
@@ -33,7 +33,6 @@ The API gives out the web app from `/app/web` and sets the security headers on e
 | Workflow | Runs on | Does |
 |---|---|---|
 | `ci.yml` | every push and pull request | **build-test**: .NET build and all tests against Postgres. **web**: type-check and build. **deploy-config**: `docker compose config` with the example `.env`, `caddy validate`, shell syntax, the tests of the scripts, build numbers included. **easy-install**: installs and updates with `deploy/install.sh` and this branch's images, and updates the newest published version, with data in it, to this branch (`deploy/update.test.sh`; easy-install.md), in a container with a Docker and ports of its own (`deploy/on-a-clean-computer.sh`). **bootstrap**: runs the Vultr first-boot script on fresh Ubuntu 26.04 runners (Tailscale, WireGuard, none), checks the result (user, SSH, firewall, swap, generated `.env` with the same keys as `.env.example`) and that a second run changes nothing. **e2e**: the whole stack (Postgres, migrations, API in Development with the dev sign-in) with Playwright: the smoke tests on desktop and phone sizes and the attack suite (testing.md). **docker-gate**: the Docker gate with the real stack file and Docker: what it gives out and refuses, who reaches it, and that PostgreSQL logs no contents (`deploy/docker-gate.test.sh`). **docker**: builds the images for both processors. |
-| `bank-agent.yml` | pull requests that change it; by hand | Builds `ctrack-bank` for Windows and Linux, tests it on both, and publishes a release when asked to |
 | `backup-agent.yml` | pull requests that change it; by hand | Builds `ctrack-backup`, installs it as a real service on Windows and Linux, and publishes a release when asked to |
 | `release.yml` | by hand, or a tag `v*` | Takes the next build number (versions.md), builds and pushes the images tagged with the commit SHA, the number and `latest` to GHCR; a job puts the stack files into the image `ctrack-setup` for other people's installations (easy-install.md); then, after approval in the `production` environment, a job that has the server's key and runs nothing it downloaded copies the stack files over SSH, sets `CTRACK_VERSION=<sha>` in `.env`, `docker compose pull && docker compose up -d --remove-orphans`, prunes old images. Finally validates the Caddyfile and reloads Caddy; an invalid file fails the release and the site keeps its old settings. With a `version` it goes back to that release instead of building one (operations.md, Rollback). |
 | `security-live.yml` | after a successful release, Mondays 05:17 UTC, by hand | Outside check of the live server (certificate, HTTPS, headers, public endpoints, open ports) and an OWASP ZAP baseline scan; opens or closes an issue labelled `security`. The repository is public, so neither the log nor the issue names the server or says what failed (operations.md, When the outside check fails). Needs the repository secret `CTRACK_DOMAIN`. |

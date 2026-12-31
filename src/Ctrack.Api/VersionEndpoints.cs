@@ -34,7 +34,7 @@ public static class VersionEndpoints
                 build = Build.Name(version),
                 state = rules.Agents[agent].Judge(version, newest) switch { Fit.UpToDate => "ok", Fit.UpdateAvailable => "available", Fit.UpdateNeeded => "needed", _ => "unknown" },
                 hint = rules.Hint(agent, version, newest),
-                link = rules.Releases,
+                link = rules.ReleasesOf(agent),
             };
         }
         return rows;

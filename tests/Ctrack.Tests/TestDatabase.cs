@@ -69,8 +69,9 @@ public sealed class TestDatabase
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "db", "migrations");
-            if (Directory.Exists(candidate)) return candidate;
+            // "core": in the repository of a plugin (docs/plugins.md).
+            foreach (var candidate in new[] { Path.Combine(dir.FullName, "db", "migrations"), Path.Combine(dir.FullName, "core", "db", "migrations") })
+                if (Directory.Exists(candidate)) return candidate;
         }
         throw new DirectoryNotFoundException("db/migrations not found above " + AppContext.BaseDirectory);
     }
