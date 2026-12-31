@@ -114,6 +114,13 @@ def fill(state, *links):
     status, text, _ = ana.raw("POST", "/api/receipts/scans", photo, {"Content-Type": f"multipart/form-data; boundary={edge}"})
     if status != 202:
         stop(f"The photo: {status} {text[:200]!r}")
+    # The worker looks at the photo by itself, and here there is no reader for it. Waited for, or it would be the difference afterwards.
+    for _ in range(int(os.environ.get("WORKER_WAIT", "60"))):
+        if ana.get(f"/api/receipts/scans/{json.loads(text)['id']}")["status"] != "pending":
+            break
+        time.sleep(1)
+    else:
+        stop("The worker did not look at the photo")
     ana.get("/api/notifications")  # the server's own key pair for notifications
     json.dump({"secret": secret, "step": step, "codes": codes, "own": own, "entry": entry, "photo": json.loads(text)["id"], "ana": look(ana), "bor": look(bor)}, open(state, "w"))
     print("Filled: 2 people, 4 accounts, 121 entries, 4 stored files, a photo, a project, a planned payment, an event, stock")
