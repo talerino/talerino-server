@@ -27,5 +27,6 @@ export default defineConfig({
   plugins: [react(), pdfFiles()],
   server: { port: 5173, proxy },
   preview: { port: 4173, proxy, headers: { "Content-Security-Policy": csp } },
-  build: { outDir: "dist", sourcemap: false },
+  // Small fonts would go into the style sheet as data: addresses, which the policy above doesn't allow; it stays as it is.
+  build: { outDir: "dist", sourcemap: false, assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined) },
 });
