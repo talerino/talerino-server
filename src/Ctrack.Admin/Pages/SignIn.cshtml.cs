@@ -26,6 +26,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
 {
     public List<MethodCard> Cards { get; private set; } = [];
     public JoinSettings Join { get; private set; } = new(null, null);
+    public MailState Mail { get; private set; } = new(null, false, null, null, null);
     public List<InvitationRow> Invitations { get; private set; } = [];
     /// <summary>The card whose fields are shown although it is off.</summary>
     public string? Open { get; private set; }
@@ -55,6 +56,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         Cards = [.. Cards.OrderBy(c => c.Position).ThenBy(c => c.Name, StringComparer.Ordinal)];
         foreach (var kind in SignInKind.All.Where(k => k.Several)) Cards.Add(new MethodCard(kind.Id, null, kind, kind.Name, kind.Position, false, false, [], false, null));
         Join = await data.JoinAsync();
+        Mail = await data.MailAsync();
         Invitations = await data.InvitationsAsync();
         if (Cards.Any(c => c.Row is { Testing: true, TestRequestedAt: { } at } && at > DateTime.UtcNow.AddMinutes(-1))) ViewData["Refresh"] = "3";
     }

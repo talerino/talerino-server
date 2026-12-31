@@ -2,7 +2,7 @@
 Summary: The admin console is a separate app with its own database of admin accounts (password + required authenticator), reachable only over the VPN. Admins manage people and watch the service; they cannot read anyone's finances. This page covers access, everyday tasks, and server-side operations.
 Code: src/Ctrack.Admin/, src/Ctrack.DockerGate/, deploy/
 Related: install.md, operations.md, security-privacy.md, server-hardening.md
-Last updated: 2026-12-23
+Last updated: 2026-12-31
 
 ## What an admin can and cannot do
 
@@ -46,11 +46,14 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 **Ways to sign in.** Admin console › Sign-in. A card for each: Google, Microsoft, any other OpenID Connect provider, and a password. *Turn on* shows the fields, a short guide and the callback address to register at the provider. A secret can be entered, never read. *Test* checks what can be checked without a person. What stands in `.env` shows as "from the server's settings" until it is saved here. The last way that works stays on, and you are asked when people would be shut out.
 
-**Let a new person in.** Two ways, both under Sign-in:
+**Let a new person in.** Three ways, all under Sign-in:
+- *Registration*: with a mail server (Email, below) people on the list, or everybody when it is open, make their account with a link sent to their address.
 - *Who may join*: their address on the list, when they come with Google or a Microsoft directory named in `.env` (`ENTRA_TENANT_ID`, `ENTRA_ALLOWED_TENANT_IDS`).
 - *Invitations*: for a password, or when their provider's address doesn't count. You get a link once and send it yourself; it works for 7 days. The person can connect their provider afterwards. It makes a new account: somebody who has one already adds a password in their profile.
 
 Sharing with other people is done by the users themselves (communities, see sharing.md).
+
+**Email.** Admin console › Email: the mail server, a test email, and what went out in the last 30 days. With one, people who may join create their account themselves and reset a forgotten password. After saving another server, user name or sender run `docker compose run --rm migrator approve-mail` on the server; until then it isn't used (auth.md, "By email").
 
 **Somebody can't get in any more.** They have a recovery code or another connected way: they can help themselves, the sign-in page says how. Otherwise only the server's command helps (operations.md, "Lost access"). The console can't, on purpose.
 

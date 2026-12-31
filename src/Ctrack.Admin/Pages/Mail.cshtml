@@ -1,0 +1,67 @@
+@page
+@using Ctrack.Core
+@model MailModel
+@{ ViewData["Title"] = "Email"; }
+<h1>Email</h1>
+<p class="muted intro">With a mail server, users can create an account themselves and reset a forgotten password with a link sent by email. Under Sign-in you define who may register.</p>
+@if (Model.Said is not null) { <p class="ok" role="status">@Model.Said</p> }
+@if (Model.Error is not null) { <p class="warn" role="alert">@Model.Error</p> }
+
+<p><b>In use:</b> @(Model.State.InUse is { } s ? s + (Model.State.FromEnv ? " (from the server's settings)" : "") : "no mail server, no emails are sent")</p>
+@if (Model.Row is { Approved: false })
+{
+    <div class="ask" role="status">
+        <p><b>Confirmation required.</b> The mail server entered below is not used yet. Confirm it once on the server, in the folder with docker-compose.yml. The command displays the settings and asks for confirmation.</p>
+        <label class="copy">Command<input readonly value="docker compose run --rm migrator approve-mail" onfocus="this.select()"></label>
+        <p class="muted">The emails contain links that set passwords. The confirmation ensures that access to this console never provides access to user accounts.</p>
+    </div>
+}
+
+<h2>Mail server</h2>
+<p class="muted intro">Turn off click tracking at the provider. Otherwise the provider replaces the links with its own. A different server, port, user name or sender must be confirmed again on the server.</p>
+<form method="post" asp-page-handler="Save" class="settings" autocomplete="off">
+    <label for="host"><b>Server</b><span>From your mail provider, for example smtp-relay.brevo.com.</span></label>
+    <input id="host" name="host" required maxlength="253" spellcheck="false" value="@Model.Typed.Host">
+    <label for="port"><b>Port</b><span>The connection is always encrypted.</span></label>
+    <select id="port" name="port">@foreach (var p in MailServer.Ports) { <option value="@p" selected="@(p == Model.Typed.Port)">@p</option> }</select>
+    <label for="user"><b>User name</b><span>Leave empty if the server does not require one.</span></label>
+    <input id="user" name="user" maxlength="320" spellcheck="false" autocomplete="off" value="@Model.Typed.User">
+    <label for="password"><b>Password</b><span>With many providers this is a separate SMTP key. It is stored encrypted and cannot be displayed.</span></label>
+    <input id="password" name="password" type="password" maxlength="1000" autocomplete="new-password" placeholder="@(Model.Row?.HasSecret == true ? "Stored. Empty: no change" : "")">
+    <label for="sender"><b>Sender</b><span>An address that your provider has verified. Undeliverable emails are returned to it.</span></label>
+    <input id="sender" name="sender" type="email" required maxlength="320" spellcheck="false" placeholder="no-reply@example.com" value="@Model.Typed.Sender">
+    <label for="perDay"><b>Emails per day</b><span>Emails above this limit are not sent. Set it below your provider's limit.</span></label>
+    <input id="perDay" name="perDay" type="number" min="1" max="100000" required value="@Model.PerDay">
+    <div><button type="submit" class="primary">Save</button></div>
+</form>
+@if (Model.Row is not null)
+{
+    <form method="post" asp-page-handler="Remove" style="margin-top:16px"><button type="submit">Remove this mail server</button></form>
+}
+
+@if (Model.State.InUse is not null)
+{
+    <h2>Test</h2>
+    <form method="post" asp-page-handler="Test" class="filter">
+        <label>Email address<input name="to" type="email" required maxlength="320" autocomplete="off"></label>
+        <button type="submit" disabled="@(ViewData["Refresh"] is not null)">Send test email</button>
+    </form>
+    @if (Model.State.Testing) { <p class="muted" role="status">@(ViewData["Refresh"] is not null ? "Sending..." : "The app did not respond. Check its status under Services.")</p> }
+    else if (Model.State.TestedAt is { } at) { <p class="@(Model.State.Problem is null ? "ok" : "warn")" role="status">@(Model.State.Problem ?? "The mail server has accepted the test email. Check that it has arrived, also in the spam folder.") <span class="muted">@at.ToString("yyyy-MM-dd HH:mm") UTC</span></p> }
+}
+
+<h2>Outgoing emails</h2>
+<p class="muted intro">The last 30 days, at most @AdminData.MailsShown entries. Addresses are shortened, and links are never recorded. Whether an email has reached the mailbox is visible only at your mail provider.</p>
+@if (Model.Log.Count == 0) { <p class="muted">No emails yet.</p> }
+else
+{
+    <div class="scroll"><table>
+        <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Email</th><th scope="col">Recipient</th><th scope="col">Result</th></tr></thead>
+        <tbody>
+        @foreach (var m in Model.Log)
+        {
+            <tr><td>@m.At.ToString("yyyy-MM-dd HH:mm")</td><td>@MailModel.KindName(m.Kind)</td><td>@m.Recipient</td><td class="@(m.State switch { "sent" => "ok", "refused" => "muted", _ => "warn" })">@MailModel.StateName(m)@if (m.Problem is not null) { <small>@m.Problem</small> }</td></tr>
+        }
+        </tbody>
+    </table></div>
+}

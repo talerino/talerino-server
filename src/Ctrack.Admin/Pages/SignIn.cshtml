@@ -93,15 +93,15 @@
 </div>
 
 <h2>Registration</h2>
-<p class="muted intro">Applies to users who sign in with Google, Microsoft or another provider for the first time. Accounts with a password require an invitation.</p>
+<p class="muted intro">Applies to users who sign in with Google, Microsoft or another provider for the first time@(Model.Mail.InUse is null ? ". Accounts with a password require an invitation, because this server sends no emails." : ", and to users who create an account with a password. They confirm their email address with a link.")</p>
 <form method="post" asp-page-handler="Join" class="settings">
     <label for="mode"><b>New users</b><span>Current server settings: @(Model.ServerOpen ? "open to all" : Model.ServerAddresses.Length > 0 ? $"only {Model.ServerAddresses}" : "closed").</span></label>
     <select id="mode" name="mode">
         <option value="server" selected="@(Model.Join.Open is null)">As defined in the server settings</option>
         <option value="list" selected="@(Model.Join.Open == false)">Only the addresses below</option>
-        <option value="open" selected="@(Model.Join.Open == true)">All users who can sign in with a provider</option>
+        <option value="open" selected="@(Model.Join.Open == true)">@(Model.Mail.InUse is null ? "All users who can sign in with a provider" : "All users")</option>
     </select>
-    <label for="addresses"><b>Addresses</b><span>One per line. An address is accepted only if it has been verified by Google or by a Microsoft directory listed in the server settings. Invite all other users; they can connect their provider afterwards.</span></label>
+    <label for="addresses"><b>Addresses</b><span>One per line. An address is accepted only if it has been verified by Google, by a Microsoft directory listed in the server settings@(Model.Mail.InUse is null ? "" : " or with a link sent by email"). Invite all other users; they can connect their provider afterwards.</span></label>
     <textarea id="addresses" name="addresses" rows="5" spellcheck="false">@string.Join("\n", Model.Join.Addresses ?? [])</textarea>
     <div><button type="submit" class="primary">Save</button></div>
 </form>

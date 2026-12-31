@@ -78,7 +78,7 @@ public class PrivacyTests
         Assert.Equal("42501", hidden.SqlState);
 
         // The whole list of what it may read anything of. Whoever makes it longer has to think about it here.
-        Assert.Equal("audit_log, backup_agents, backup_runs, currencies, exchange_rates, file_settings, integration_connections, jobs, plugins, sign_in_methods, sign_in_settings, system_backups, system_settings, user_identities, users",
+        Assert.Equal("audit_log, backup_agents, backup_runs, currencies, exchange_rates, file_settings, integration_connections, jobs, mail_approvals, mail_log, mail_server, plugins, sign_in_methods, sign_in_settings, system_backups, system_settings, user_identities, users",
             await Scalar<string>(db.ConnectionString("super"), null, """
                 select string_agg(relname, ', ' order by relname) from pg_class
                 where relnamespace = 'app'::regnamespace and relkind in ('r', 'v', 'm', 'p') and has_any_column_privilege('ctrack_admin', oid, 'select')

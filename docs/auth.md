@@ -1,15 +1,15 @@
 # Authentication
 Summary: How people sign in: Google, Microsoft Entra and any OpenID Connect provider, or an address and a password with an optional second factor. Which methods there are is set in the admin console; who somebody is, never. Sessions are rows that can be ended.
-Code: src/Ctrack.Core/SignInKinds.cs, src/Ctrack.Core/SealedBox.cs, src/Ctrack.Api/SignIn*.cs, src/Ctrack.Api/OpenIdSignIn.cs, src/Ctrack.Api/Sessions.cs, src/Ctrack.Api/Passwords.cs, src/Ctrack.Api/Egress.cs, src/Ctrack.Admin/Pages/SignIn.cshtml, src/Ctrack.Migrator/SignInLinks.cs, web/src/signIn.ts, web/src/pages/Login.tsx, web/src/pages/Welcome.tsx, web/src/ProfileSignIn.tsx, db/migrations/0033_sign_in.sql
+Code: src/Ctrack.Core/SignInKinds.cs, src/Ctrack.Core/SealedBox.cs, src/Ctrack.Api/SignIn*.cs, src/Ctrack.Api/OpenIdSignIn.cs, src/Ctrack.Api/Sessions.cs, src/Ctrack.Api/Passwords.cs, src/Ctrack.Api/Mail.cs, src/Ctrack.Api/Egress.cs, src/Ctrack.Admin/Pages/SignIn.cshtml, src/Ctrack.Admin/Pages/Mail.cshtml, src/Ctrack.Core/MailServer.cs, src/Ctrack.Migrator/SignInLinks.cs, web/src/signIn.ts, web/src/pages/Login.tsx, web/src/pages/Welcome.tsx, web/src/ProfileSignIn.tsx, db/migrations/0033_sign_in.sql, 0062_mail_links.sql
 Related: security-privacy.md, admin.md, operations.md
-Last updated: 2026-12-23
+Last updated: 2026-12-31
 
 ## Rules that must hold
 
 1. **The console can't get into anybody's account**, not even when somebody has taken it over. It writes methods and invitations; it can't read a secret, set a password, switch off a second factor or tie a way in to a person (no grants, `SignInTests`).
 2. **Who vouches decides who somebody is.** `user_identities.provider` is `google`, `entra` (subject `tid:oid`), `local`, or `oidc:` and the issuer exactly as the API found it in the token. Never the method's name or id. Another issuer makes strangers of everybody. Another **client id** keeps people who they are, which is why it has to be approved (below).
 3. **Accounts are never joined by address.** The same address through two providers is two accounts. A person connects another way in their profile, shortly after proving that it is them, and can't remove the last way that works.
-4. **Nobody registers with a password.** Local accounts begin with an invitation.
+4. **No account without a link.** Local accounts begin with an invitation, or with a link sent to the address they are for (By email, below). Until it is used there is no account and nothing is stored but the link's hash.
 5. The last working method can't be switched off (a trigger with a lock, `keep_one_method`), nor, in the console, one without which nobody could get in.
 
 ## When the client id changes
@@ -57,17 +57,36 @@ Without the keys Google and Microsoft from `.env` go on working and the rest say
 
 ## Addresses
 
-An address counts as confirmed (`users.email_verified`) only from Google with `email_verified`, and from Entra for the directories named **in `.env`** (`ENTRA_TENANT_ID` when it is an ID, `ENTRA_ALLOWED_TENANT_IDS`; personal accounts: `9188040d-6c67-4c5b-b112-36a304b66dad`). Any directory's admin can write any address into a token, so if the console could name trusted directories, whoever took it over could accept somebody else's invitation to a household. The console can let more directories sign in, never make their addresses count. An address from another provider or typed for a local account never counts.
+An address counts as confirmed (`users.email_verified`) only with a link that was sent there (`email_from = 'local'`), from Google with `email_verified`, and from Entra for the directories named **in `.env`** (`ENTRA_TENANT_ID` when it is an ID, `ENTRA_ALLOWED_TENANT_IDS`; personal accounts: `9188040d-6c67-4c5b-b112-36a304b66dad`). Any directory's admin can write any address into a token, so if the console could name trusted directories, whoever took it over could accept somebody else's invitation to a household. The console can let more directories sign in, never make their addresses count. An address from another provider or typed for a local account never counts.
 
 Only confirmed addresses open the list of who may join, invitations to communities (`app.my_email()`) and adding by address (`app.find_user_by_email`). `users.email_from` says who confirmed it: only that provider changes it, and disconnecting it ends it.
 
-**What this means for local accounts:** they can't be invited to a community or added to an account by address until the person has connected Google or a trusted Microsoft directory. A community can invite them with a link (sharing.md).
+**What this means for local accounts made by an invitation:** they can't be invited to a community or added to an account by address until the person has connected Google or a trusted Microsoft directory. A community can invite them with a link (sharing.md).
 
 The same rule decides who can add a password in the profile: only for a confirmed address, because any provider can claim any address and somebody could sit on another person's. For others the server's owner makes a link with `reset-password <number>`.
 
 ## Who may join
 
 The first sign-in through a provider needs open registration, or a confirmed address on the list. Both are in the console, or in `.env` until saved there. Somebody whose address can't be confirmed gets an invitation for a local account and connects their provider afterwards.
+
+People with an address and a password make their account by the same rule, when the server can send email.
+
+## By email
+
+Only a server with a mail server sends any; without one nothing changes. It is entered in the admin console › Email, or stands in `.env` (`MAIL_HOST`, `MAIL_FROM` ...). Any mail server works (`Mail.cs`, MailKit), on port 587, 465 or 2525 and always encrypted. `MAIL_SECURITY=none`, only in `.env`, is for a relay on one's own network that needs no password; none is sent then.
+
+- **The console's is used only once the server has confirmed it**: `docker compose run --rm migrator approve-mail` shows what is entered and asks. The console must not get into accounts (rule 1), and whoever has the mail server reads the links. Host, port, user name and sender are confirmed together (`mail_approvals`); the sender counts because undeliverable emails go back to it. Another password or limit needs no new confirmation. Until it is confirmed nothing connects to it, and `.env` goes on counting.
+- **The password** is sealed for the app like a method's secret (`SealedBox`), bound to host, port and user name. The console can't read it.
+- **What went out** is in the console for 30 days (`mail_log`): time, kind, result, and the address in outline (`v…@example.com`). No link, no text. "Accepted" means by the mail server; whether it arrived only the provider knows.
+- **Create account**: the person enters their address only. The link leads to `/welcome`, where they choose name and password. It is shown when registration is open or somebody is on the list, and works for whoever may join.
+- **Forgot your password**: the link replaces the password, ends all sessions, and nothing else: a second factor is still asked for, and there are no new recovery codes, or reading somebody's mail would be enough to get past it.
+- **Only for a confirmed address.** The address of an invited account is what the console typed, so no link goes there; the email says what else helps.
+- **The answer is always the same** and comes before anything is looked up. Somebody who has an account already is told in the email, never on the page. Somebody who may not join gets nothing.
+- **Links**: register 24 hours, forgotten 1 hour, both one hour after they were first opened. Using one ends the others for that address. Their address comes from `CTRACK_DOMAIN`, never from the request.
+- **Limits**: 3 tries for an address from one network and 10 for a network, then pauses; 5 emails a day to an address and 250 in all (*Emails per day*, `MAIL_PER_DAY`) (`mail_counts`, keyed hashes). Somebody with many networks can use up the day's share, and then nobody gets a link until midnight UTC.
+- **The email**: English, plain text, and nothing that anybody typed. The provider sees the address and the link. Turn off its click tracking. If sending fails it is tried twice more; the link is only in memory, so after a restart the person asks again.
+
+**Brevo as an example:** add your domain under Senders, set the DNS records it shows, and make an SMTP key. In the console › Email: server `smtp-relay.brevo.com`, port 587, the login it shows, the SMTP key, and a sender like `no-reply@example.com`. Save, confirm on the server, then *Send test email*.
 
 ## Local accounts
 
@@ -77,7 +96,7 @@ The first sign-in through a provider needs open registration, or a confirmed add
 - **Recovery codes**: 10 of 80 bits, stored as keyed hashes, each once. Every local account gets them at the start, also without a second factor, because they are also the way back from a forgotten password. The other side of it: one code and the address are enough for a new password, and with a second factor one more code. The page says so. Setting up the second factor makes new ones.
 - **Guessing**: 5 free tries for an account from one network, 30 per network (an IPv6 /64; 100 for the /48 around it), then the pause doubles up to 5 minutes (15 for codes). Tries on an account from everywhere are counted too, but never make anybody wait by themselves: from the 101st in a day on every network has 2 free tries instead of 5 and pauses of up to an hour. So nobody is kept out by somebody else's guessing. Somebody with the password and 100,000 networks could still guess a second factor in time; the pauses make that slow, not impossible. Tries are counted before they are made. A browser that has signed in to the account before counts by itself (cookie `ctrack_device`); other methods are never affected. Same answer and about the same time for a wrong password, an unknown address and a disabled account.
 - **Links** (`/welcome#…`): 256 bits, stored as a hash, once, 7 days (the server's command: 1 day), and one hour after they were first opened. The part behind `#` isn't sent to any server, but some browsers keep the first address in their history: hence the hour.
-- **Forgotten**: a recovery code and a new password; or another connected way and a new password in the profile; or a link from the server's command (operations.md). The person is told about the last one in their profile until they confirm.
+- **Forgotten**: a link by email (above); a recovery code and a new password; or another connected way and a new password in the profile; or a link from the server's command (operations.md). The person is told about the last one in their profile until they confirm.
 
 ## Sessions and CSRF
 

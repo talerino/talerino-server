@@ -70,6 +70,33 @@ public partial class AdminHttpTests
     }
 
     [Fact]
+    public async Task The_mail_server_is_entered_without_ever_showing_its_password()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var (factory, client) = await StartAsync();
+        await using var _ = factory;
+        await SignInAsync(factory, client);
+        Assert.Contains("no emails are sent", await PageAsync(client, "/Mail"));
+        async Task<string> SaveAsync(string host, string password, string sender = "no-reply@example.com", string user = "me")
+        {
+            var r = await PostFormAsync(client, "/Mail?handler=Save", new() { ["host"] = host, ["port"] = "587", ["user"] = user, ["password"] = password, ["sender"] = sender, ["perDay"] = "100" });
+            return r.StatusCode == HttpStatusCode.Redirect ? "" : WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync());
+        }
+        Assert.Contains("Enter the password.", await SaveAsync("smtp.example.net", ""));
+        Assert.Contains("Enter a sender address", await SaveAsync("smtp.example.net", "x", "nobody"));
+        Assert.Equal("", await SaveAsync("SMTP.example.net", "very-hidden"));
+        var page = WebUtility.HtmlDecode(await PageAsync(client, "/Mail"));
+        Assert.Contains("Confirmation required", page);
+        Assert.Contains("docker compose run --rm migrator approve-mail", page);
+        Assert.Contains("smtp.example.net", page);
+        Assert.DoesNotContain("very-hidden", page);
+        Assert.Equal("", await SaveAsync("smtp.example.net", "", "other@example.com")); // the password stays
+        Assert.Contains("belongs to a different server", await SaveAsync("evil.example.org", ""));
+        Assert.Equal(HttpStatusCode.Redirect, (await PostFormAsync(client, "/Mail?handler=Remove", [])).StatusCode);
+        Assert.DoesNotContain("Confirmation required", await PageAsync(client, "/Mail"));
+    }
+
+    [Fact]
     public async Task A_removed_admin_or_a_new_password_ends_sessions_within_a_minute()
     {
         if (TestDatabase.SuperConnectionString is null) return;
@@ -89,9 +116,9 @@ public partial class AdminHttpTests
         var index = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.Redirect, index.StatusCode);
         Assert.StartsWith("/Login", index.Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
-        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs", "/Versions", "/SignIn" })
+        foreach (var page in new[] { "/Services", "/Logs", "/Database", "/Database/jobs", "/Versions", "/SignIn", "/Mail" })
             Assert.StartsWith("/Login", (await client.GetAsync(page)).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
-        foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel", "/SignIn?handler=Save", "/SignIn?handler=Invite" })
+        foreach (var action in new[] { "/Services?handler=Restart", "/Database?handler=Cancel", "/SignIn?handler=Save", "/SignIn?handler=Invite", "/Mail?handler=Save", "/Mail?handler=Test" })
             Assert.StartsWith("/Login", (await client.PostAsync(action, new FormUrlEncodedContent([]))).Headers.Location!.PathAndQuery, StringComparison.OrdinalIgnoreCase);
     }
 
