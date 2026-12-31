@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Ctrack.Api;
+using Ctrack.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -15,12 +16,14 @@ public sealed class FakeMails : IMailSender
     private readonly List<(string To, string Subject, string Text)> _sent = [];
     /// <summary>So many tries fail first.</summary>
     public int Fails { get; set; }
+    public MailSettings? Last { get; private set; }
 
     public Task SendAsync(MailSettings settings, string to, string subject, string text, CancellationToken ct)
     {
         lock (_sent)
         {
             if (Fails-- > 0) throw new SocketException();
+            Last = settings;
             _sent.Add((to, subject, text));
         }
         return Task.CompletedTask;
@@ -216,7 +219,8 @@ public class MailTests
         await using var f = await StartAsync();
         var (console, mail) = (f.Console(), f.Services.GetRequiredService<Mail>());
         await mail.TestAsync();
-        Assert.Equal("mail.example.com:587, from no-reply@example.com", (await console.MailAsync()).Server);
+        Assert.Equal("mail.example.com:587, from no-reply@example.com", (await console.MailAsync()).InUse);
+        Assert.True((await console.MailAsync()).FromEnv);
         await console.TestMailAsync("vanessa@example.com", "root");
         Assert.True((await console.MailAsync()).Testing);
         await mail.TestAsync();
@@ -228,11 +232,91 @@ public class MailTests
         Assert.Contains("cannot be reached", (await console.MailAsync()).Problem);
 
         foreach (var role in new[] { "ctrack_admin", "ctrack_worker" })
-            foreach (var sql in new[] { "update app.sign_in_settings set mail_server = 'x'", "select app.mail_link('\\x00', 'a@b.c', 'forgot', true)", "select app.mail_count('{}', '{}')", "select * from app.mail_counts" })
+            foreach (var sql in new[] { "update app.sign_in_settings set mail_in_use = 'x'", "insert into app.mail_approvals values ('h', 587, '', 'a@b.c')", "select secret_sealed from app.mail_server", "select app.mail_logged('test', 'a', 'sent', null)", "delete from app.mail_log", "select app.mail_link('\\x00', 'a@b.c', 'forgot', true)", "select app.mail_count('{}', '{}')", "select * from app.mail_counts" })
                 Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(f.Db.ConnectionString(role), null, sql))).SqlState);
-        foreach (var sql in new[] { "select * from app.mail_counts", "insert into app.mail_counts values (current_date, '\\x00', 1)", "select * from app.sign_in_links" })
+        foreach (var sql in new[] { "select * from app.mail_log", "insert into app.mail_approvals values ('h', 587, '', 'a@b.c')", "update app.mail_server set host = 'x'", "select * from app.mail_counts", "insert into app.mail_counts values (current_date, '\\x00', 1)", "select * from app.sign_in_links" })
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(f.App, null, sql))).SqlState);
     }
+
+    [Fact]
+    public async Task The_consoles_mail_server_counts_only_once_the_server_has_confirmed_it()
+    {
+        if (Off) return;
+        await using var f = await StartAsync();
+        var (console, mail) = (f.Console(), f.Services.GetRequiredService<Mail>());
+        async Task<string?> InUseAsync() { await mail.TestAsync(); return (await console.MailAsync()).InUse; }
+        async Task<(int, string)> ApproveAsync(string answer)
+        {
+            var say = new StringWriter();
+            return (await Ctrack.Migrator.SignInLinks.RunAsync(f.Super, "x", ["approve-mail"], say, say, new StringReader(answer)), say.ToString());
+        }
+        const string env = "mail.example.com:587, from no-reply@example.com";
+        Assert.Equal(1, (await ApproveAsync("yes")).Item1); // nothing entered yet
+
+        var server = new MailServer("smtp.example.net", 465, "me", "hello@example.net");
+        await console.SaveMailServerAsync(server, 9, SealedBox.Seal(SignInFactory.Pair.Public, "smtp-key", server.SecretPurpose), false, "root");
+        Assert.Equal(env, await InUseAsync());
+        Assert.False((await console.MailServerAsync())!.Approved);
+        var (code, said) = await ApproveAsync("no");
+        Assert.Equal(1, code);
+        Assert.Contains("smtp.example.net, port 465", said);
+        Assert.Contains("hello@example.net", said);
+        Assert.Equal(env, await InUseAsync());
+        Assert.Equal(0, (await ApproveAsync("yes")).Item1);
+        Assert.Equal("smtp.example.net:465, from hello@example.net", await InUseAsync());
+        Assert.False((await console.MailAsync()).FromEnv);
+        await AskAsync(f.Browser(), "register", "vanessa@example.com");
+        await f.Mails.AtAsync(0);
+        Assert.Equal(("smtp.example.net", "me", "smtp-key", 9), (f.Mails.Last!.Host, f.Mails.Last.User, f.Mails.Last.Password, f.Mails.Last.PerDay));
+
+        // The limit may change; where emails go, as whom, and where they come back to may not.
+        await console.SaveMailServerAsync(server, 20, null, true, "root");
+        Assert.StartsWith("smtp.example.net", await InUseAsync());
+        foreach (var other in new[] { server with { Host = "evil.example.org" }, server with { User = "evil" }, server with { Sender = "evil@example.org" }, server with { Port = 587 } })
+        {
+            await console.SaveMailServerAsync(other, 20, null, true, "root");
+            Assert.Equal(env, await InUseAsync());
+        }
+        // A password for one server doesn't open for another, even a confirmed one.
+        await console.SaveMailServerAsync(server with { User = "second" }, 20, SealedBox.Seal(SignInFactory.Pair.Public, "smtp-key", server.SecretPurpose), false, "root");
+        Assert.Equal(0, (await ApproveAsync("yes")).Item1);
+        Assert.Equal(env, await InUseAsync());
+        await console.RemoveMailServerAsync("root");
+        Assert.Equal(env, await InUseAsync());
+    }
+
+    [Fact]
+    public async Task The_console_sees_what_went_out_but_neither_addresses_nor_links()
+    {
+        if (Off) return;
+        await using var f = await StartAsync(open: false);
+        await AskAsync(f.Browser(), "register", "stranger@example.com");
+        await AskAsync(f.Browser(), "forgot", "stranger@example.com");
+        await AskAsync(f.Browser(), "register", "ana@example.com");
+        var token = FakeMails.Token((await f.Mails.AtAsync(0)).Text);
+        f.Mails.Fails = 3;
+        await AskAsync(f.Browser(), "register", "ana@example.com");
+        var log = new List<Ctrack.Admin.MailLogRow>();
+        for (var i = 0; i < 100 && log.Count < 4; i++) { await Task.Delay(50); log = await f.Console().MailLogAsync(); }
+        Assert.Equal([("register", "a…@example.com", "failed"), ("register", "a…@example.com", "sent"), ("forgot", "s…@example.com", "refused"), ("register", "s…@example.com", "refused")], log.Select(l => (l.Kind, l.Recipient, l.State)));
+        Assert.Contains("cannot be reached", log[0].Problem);
+        Assert.DoesNotContain(token, string.Join('|', log));
+        // After 30 days it is gone.
+        await Q.Exec(f.Super, null, "update app.mail_log set at = now() - interval '31 days'");
+        await AskAsync(f.Browser(from: "203.0.113.8"), "register", "ana@example.com");
+        for (var i = 0; i < 100 && log.Count != 1; i++) { await Task.Delay(50); log = await f.Console().MailLogAsync(); }
+        Assert.Single(log);
+    }
+
+    [Theory]
+    [InlineData("smtp-relay.brevo.com", 587, "me", "a@example.com", true)]
+    [InlineData("localhost", 587, "", "a@example.com", true)]
+    [InlineData("smtp.example.com/x", 587, "me", "a@example.com", false)]
+    [InlineData("smtp.example.com\n", 587, "me", "a@example.com", false)]
+    [InlineData("smtp.example.com", 25, "me", "a@example.com", false)]
+    [InlineData("smtp.example.com", 587, "me\nx", "a@example.com", false)]
+    [InlineData("smtp.example.com", 587, "me", "a@example.com, b@example.com", false)]
+    public void A_mail_server_must_make_sense(string host, int port, string user, string sender, bool good) => Assert.Equal(good, new MailServer(host, port, user, sender).Problem is null);
 
     [Fact]
     public void Settings_come_with_sensible_values()

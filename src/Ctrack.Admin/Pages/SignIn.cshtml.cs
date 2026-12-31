@@ -26,7 +26,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
 {
     public List<MethodCard> Cards { get; private set; } = [];
     public JoinSettings Join { get; private set; } = new(null, null);
-    public MailState Mail { get; private set; } = new(null, null, null, null);
+    public MailState Mail { get; private set; } = new(null, false, null, null, null);
     public List<InvitationRow> Invitations { get; private set; } = [];
     /// <summary>The card whose fields are shown although it is off.</summary>
     public string? Open { get; private set; }
@@ -58,8 +58,7 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         Join = await data.JoinAsync();
         Mail = await data.MailAsync();
         Invitations = await data.InvitationsAsync();
-        if (Mail is { Testing: true, TestRequestedAt: { } asked } && asked > DateTime.UtcNow.AddMinutes(-1)
-            || Cards.Any(c => c.Row is { Testing: true, TestRequestedAt: { } at } && at > DateTime.UtcNow.AddMinutes(-1))) ViewData["Refresh"] = "3";
+        if (Cards.Any(c => c.Row is { Testing: true, TestRequestedAt: { } at } && at > DateTime.UtcNow.AddMinutes(-1))) ViewData["Refresh"] = "3";
     }
 
     /// <summary>What .env has for this kind. The secret itself doesn't come to this container.</summary>
@@ -193,14 +192,6 @@ public class SignInModel(AdminData data, IConfiguration config) : PageModel
         if (list.Any(a => a.Length > 320 || a.IndexOf('@') is <= 0 || a.EndsWith('@')) || list.Length > 1000) return await NoAsync("Enter email addresses, one per line.");
         await data.SaveJoinAsync(mode switch { "open" => new JoinSettings(true, list), "list" => new JoinSettings(false, list), _ => new JoinSettings(null, null) }, Me);
         return Done("join");
-    }
-
-    public async Task<IActionResult> OnPostMailAsync(string? to)
-    {
-        to = (to ?? "").Trim().ToLowerInvariant();
-        if (to.Length is < 3 or > 320 || to.IndexOf('@') is <= 0 || to.EndsWith('@') || to.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch))) return await NoAsync("Enter an email address.");
-        await data.TestMailAsync(to, Me);
-        return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostInviteAsync(string? email, string? name)

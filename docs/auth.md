@@ -1,6 +1,6 @@
 # Authentication
 Summary: How people sign in: Google, Microsoft Entra and any OpenID Connect provider, or an address and a password with an optional second factor. Which methods there are is set in the admin console; who somebody is, never. Sessions are rows that can be ended.
-Code: src/Ctrack.Core/SignInKinds.cs, src/Ctrack.Core/SealedBox.cs, src/Ctrack.Api/SignIn*.cs, src/Ctrack.Api/OpenIdSignIn.cs, src/Ctrack.Api/Sessions.cs, src/Ctrack.Api/Passwords.cs, src/Ctrack.Api/Mail.cs, src/Ctrack.Api/Egress.cs, src/Ctrack.Admin/Pages/SignIn.cshtml, src/Ctrack.Migrator/SignInLinks.cs, web/src/signIn.ts, web/src/pages/Login.tsx, web/src/pages/Welcome.tsx, web/src/ProfileSignIn.tsx, db/migrations/0033_sign_in.sql, 0062_mail_links.sql
+Code: src/Ctrack.Core/SignInKinds.cs, src/Ctrack.Core/SealedBox.cs, src/Ctrack.Api/SignIn*.cs, src/Ctrack.Api/OpenIdSignIn.cs, src/Ctrack.Api/Sessions.cs, src/Ctrack.Api/Passwords.cs, src/Ctrack.Api/Mail.cs, src/Ctrack.Api/Egress.cs, src/Ctrack.Admin/Pages/SignIn.cshtml, src/Ctrack.Admin/Pages/Mail.cshtml, src/Ctrack.Core/MailServer.cs, src/Ctrack.Migrator/SignInLinks.cs, web/src/signIn.ts, web/src/pages/Login.tsx, web/src/pages/Welcome.tsx, web/src/ProfileSignIn.tsx, db/migrations/0033_sign_in.sql, 0062_mail_links.sql
 Related: security-privacy.md, admin.md, operations.md
 Last updated: 2026-12-31
 
@@ -73,18 +73,20 @@ People with an address and a password make their account by the same rule, when 
 
 ## By email
 
-Only a server with `MAIL_HOST` and `MAIL_FROM` in `.env` sends any; without them nothing changes. Any mail server works (`Mail.cs`, MailKit), on port 587 or 465 and always encrypted. `MAIL_SECURITY=none` is for a relay on one's own network that needs no password; none is sent then.
+Only a server with a mail server sends any; without one nothing changes. It is entered in the admin console › Email, or stands in `.env` (`MAIL_HOST`, `MAIL_FROM` ...). Any mail server works (`Mail.cs`, MailKit), on port 587, 465 or 2525 and always encrypted. `MAIL_SECURITY=none`, only in `.env`, is for a relay on one's own network that needs no password; none is sent then.
 
-- **Why only in `.env`:** the console must not get into accounts (rule 1). With a mail server of its own it could have the links sent to itself. It shows the server's name and can ask for a test email (`sign_in_settings.mail_*`), nothing more.
+- **The console's is used only once the server has confirmed it**: `docker compose run --rm migrator approve-mail` shows what is entered and asks. The console must not get into accounts (rule 1), and whoever has the mail server reads the links. Host, port, user name and sender are confirmed together (`mail_approvals`); the sender counts because undeliverable emails go back to it. Another password or limit needs no new confirmation. Until it is confirmed nothing connects to it, and `.env` goes on counting.
+- **The password** is sealed for the app like a method's secret (`SealedBox`), bound to host, port and user name. The console can't read it.
+- **What went out** is in the console for 30 days (`mail_log`): time, kind, result, and the address in outline (`v…@example.com`). No link, no text. "Accepted" means by the mail server; whether it arrived only the provider knows.
 - **Create account**: the person enters their address only. The link leads to `/welcome`, where they choose name and password. It is shown when registration is open or somebody is on the list, and works for whoever may join.
 - **Forgot your password**: the link replaces the password, ends all sessions, and nothing else: a second factor is still asked for, and there are no new recovery codes, or reading somebody's mail would be enough to get past it.
 - **Only for a confirmed address.** The address of an invited account is what the console typed, so no link goes there; the email says what else helps.
 - **The answer is always the same** and comes before anything is looked up. Somebody who has an account already is told in the email, never on the page. Somebody who may not join gets nothing.
 - **Links**: register 24 hours, forgotten 1 hour, both one hour after they were first opened. Using one ends the others for that address. Their address comes from `CTRACK_DOMAIN`, never from the request.
-- **Limits**: 3 tries for an address from one network and 10 for a network, then pauses; 5 emails a day to an address and `MAIL_PER_DAY` (250) in all (`mail_counts`, keyed hashes). Somebody with many networks can use up the day's share, and then nobody gets a link until midnight UTC.
+- **Limits**: 3 tries for an address from one network and 10 for a network, then pauses; 5 emails a day to an address and 250 in all (*Emails per day*, `MAIL_PER_DAY`) (`mail_counts`, keyed hashes). Somebody with many networks can use up the day's share, and then nobody gets a link until midnight UTC.
 - **The email**: English, plain text, and nothing that anybody typed. The provider sees the address and the link. Turn off its click tracking. If sending fails it is tried twice more; the link is only in memory, so after a restart the person asks again.
 
-**Brevo as an example:** add your domain under Senders and set the DNS records it shows, make an SMTP key, then in `.env`: `MAIL_HOST=smtp-relay.brevo.com`, `MAIL_USER` (the login it shows), `MAIL_PASSWORD` (the SMTP key), `MAIL_FROM=no-reply@example.com`. Run `docker compose up -d`, then Admin console › Sign-in › *Send test email*.
+**Brevo as an example:** add your domain under Senders, set the DNS records it shows, and make an SMTP key. In the console › Email: server `smtp-relay.brevo.com`, port 587, the login it shows, the SMTP key, and a sender like `no-reply@example.com`. Save, confirm on the server, then *Send test email*.
 
 ## Local accounts
 

@@ -12,8 +12,8 @@ using NpgsqlTypes;
 namespace Ctrack.Api;
 
 /// <summary>
-/// The mail server, from .env only. The console shows it and can't change it: whoever got into the console could otherwise have the links
-/// that set people's passwords sent to a server of their own (docs/auth.md).
+/// The mail server: as the console has it, once that has been confirmed on the server, otherwise as .env says. Without the confirmation
+/// whoever got into the console could have the links that set people's passwords sent to a server of their own (docs/auth.md).
 /// </summary>
 public sealed record MailSettings(string Host, int Port, string? User, string? Password, MailboxAddress From, bool Plain, int PerDay)
 {
@@ -60,7 +60,9 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
     public const int PerAddress = 5;
     private sealed record Asked(string Email, string Want);
     private readonly Channel<Asked> _asked = Channel.CreateBounded<Asked>(new BoundedChannelOptions(200) { FullMode = BoundedChannelFullMode.Wait });
-    private readonly MailSettings? _settings = MailSettings.Read(config);
+    private readonly MailSettings? _env = MailSettings.Read(config);
+    private volatile MailSettings? _settings;
+    private string _told = "";
     private readonly string? _domain = config["Auth:Domain"] is { Length: > 0 } d ? d : null;
 
     /// <summary>Waits between tries; tests make them short.</summary>
@@ -74,9 +76,16 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
     /// <returns>False: too much to do at the moment.</returns>
     public bool Ask(string email, string want) => _asked.Writer.TryWrite(new Asked(email, want));
 
+    public override async Task StartAsync(CancellationToken ct)
+    {
+        try { await LoadAsync(ct); }
+        catch (Exception e) when (e is NpgsqlException or TimeoutException) { log.LogWarning("Mail: the settings could not be read ({Kind})", e.GetType().Name); }
+        await base.StartAsync(ct);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        if (config["Mail:Host"] is { Length: > 0 } && _settings is null) log.LogError("Mail: MAIL_FROM in .env is missing or is not an email address; no email is sent");
+        if (config["Mail:Host"] is { Length: > 0 } && _env is null) log.LogError("Mail: MAIL_FROM in .env is missing or is not an email address; no email is sent");
         await Task.WhenAll(WriteAsync(ct), TestsAsync(ct));
     }
 
@@ -99,19 +108,31 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
             cmd.P("h", PairingCode.Hash(token), NpgsqlDbType.Bytea).P("e", a.Email, NpgsqlDbType.Text).P("w", a.Want, NpgsqlDbType.Text).P("a", allowed, NpgsqlDbType.Boolean);
             what = (string)(await cmd.ExecuteScalarAsync(ct))!;
         }
-        if (Letter(what, $"https://{_domain}", token) is not (var subject, var text)) return;
-        if (!await CountAsync(a.Email, ct)) { log.LogWarning("Mail: today's limit is reached, an email was not sent"); return; }
+        if (Letter(what, $"https://{_domain}", token) is not (var subject, var text)) { await LogAsync(a.Want, a.Email, "refused", null, ct); return; }
+        if (_settings is not { } settings) { await LogAsync(what, a.Email, "failed", "No mail server is set up.", ct); return; }
+        if (!await CountAsync(settings, a.Email, ct)) { await LogAsync(what, a.Email, "limit", null, ct); return; }
         for (var i = 0; ; i++)
         {
-            try { await sender.SendAsync(_settings!, a.Email, subject, text, ct); return; }
-            catch (Exception e) when (i < Pauses.Length && !ct.IsCancellationRequested && e is not SmtpCommandException { StatusCode: >= (SmtpStatusCode)500 } and not AuthenticationException) { await Task.Delay(Pauses[i], ct); }
+            try { await sender.SendAsync(settings, a.Email, subject, text, ct); await LogAsync(what, a.Email, "sent", null, ct); return; }
+            catch (Exception e) when (i < Pauses.Length && !ct.IsCancellationRequested && e is not SmtpCommandException { StatusCode: >= (SmtpStatusCode)500 } and not AuthenticationException and not NpgsqlException) { await Task.Delay(Pauses[i], ct); }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is not NpgsqlException) { await LogAsync(what, a.Email, "failed", Problem(e), ct); throw; }
         }
     }
 
-    private async Task<bool> CountAsync(string email, CancellationToken ct)
+    /// <summary>For the console. The address only in outline: enough to recognise somebody who asks, not enough to write to them.</summary>
+    private async Task LogAsync(string kind, string email, string state, string? problem, CancellationToken ct)
+    {
+        await using var cmd = data.CreateCommand("select app.mail_logged(@k, @r, @s, @p)");
+        cmd.P("k", kind, NpgsqlDbType.Text).P("r", Outline(email), NpgsqlDbType.Text).P("s", state, NpgsqlDbType.Text).P("p", problem, NpgsqlDbType.Text);
+        await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public static string Outline(string email) => $"{email[..(char.IsHighSurrogate(email[0]) ? 2 : 1)]}…{email[email.LastIndexOf('@')..]}";
+
+    private async Task<bool> CountAsync(MailSettings settings, string email, CancellationToken ct)
     {
         await using var cmd = data.CreateCommand("select app.mail_count(@k, @m)");
-        cmd.P("k", new[] { keys.TryKey("mail\nall"), keys.TryKey($"mail\n{email}") }, NpgsqlDbType.Array | NpgsqlDbType.Bytea).P("m", new[] { _settings!.PerDay, PerAddress }, NpgsqlDbType.Array | NpgsqlDbType.Integer);
+        cmd.P("k", new[] { keys.TryKey("mail\nall"), keys.TryKey($"mail\n{email}") }, NpgsqlDbType.Array | NpgsqlDbType.Bytea).P("m", new[] { settings.PerDay, PerAddress }, NpgsqlDbType.Array | NpgsqlDbType.Integer);
         return await cmd.ExecuteScalarAsync(ct) is true;
     }
 
@@ -143,25 +164,49 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
         } while (await timer.WaitForNextTickAsync(ct));
     }
 
-    /// <summary>Tells the console what .env has, and sends the test it asked for in the last ten minutes.</summary>
+    /// <summary>What counts now. The console's only when its server, user name and sender are confirmed as they stand; until then nothing connects to it.</summary>
+    private async Task LoadAsync(CancellationToken ct)
+    {
+        MailSettings? found = null;
+        await using (var cmd = data.CreateCommand("""
+            select m.host, m.port, m.username, m.sender, m.per_day, m.secret_sealed from app.mail_server m
+            join app.mail_approvals a on a.host = m.host and a.port = m.port and a.username = m.username and a.sender = m.sender
+            """))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+            if (await r.ReadAsync(ct))
+            {
+                var server = new MailServer(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3));
+                var told = "";
+                try
+                {
+                    var password = r.IsDBNull(5) ? null : keys.Open(r.GetFieldValue<byte[]>(5), server.SecretPurpose);
+                    found = new(server.Host, server.Port, server.User.Length == 0 ? null : server.User, password, new MailboxAddress("Talerino", server.Sender), false, r.GetInt32(4));
+                }
+                catch (SealBrokenException) { told = "The password of the mail server cannot be opened with CTRACK_SIGNIN_KEY; enter it again in the admin console"; }
+                if (told != _told && (_told = told) != "") log.LogError("Mail: {Problem}", told);
+            }
+        _settings = found ?? _env;
+        await using var say = data.CreateCommand("update app.sign_in_settings set mail_in_use = @s, mail_from_env = @e where (mail_in_use, mail_from_env) is distinct from (@s, @e)");
+        say.P("s", _settings?.ToString(), NpgsqlDbType.Text).P("e", _settings is not null && found is null, NpgsqlDbType.Boolean);
+        await say.ExecuteNonQueryAsync(ct);
+    }
+
+    /// <summary>Reads the settings again, tells the console what counts, and sends the test it asked for in the last ten minutes.</summary>
     public async Task TestAsync(CancellationToken ct = default)
     {
-        await using (var say = data.CreateCommand("update app.sign_in_settings set mail_server = @s where mail_server is distinct from @s"))
-        {
-            say.P("s", _settings?.ToString(), NpgsqlDbType.Text);
-            await say.ExecuteNonQueryAsync(ct);
-        }
-        if (_settings is null) return;
+        await LoadAsync(ct);
+        if (_settings is not { } settings) return;
         await using var ask = data.CreateCommand("select mail_test_to from app.sign_in_settings where mail_test_requested_at > now() - interval '10 minutes' and (mail_tested_at is null or mail_tested_at < mail_test_requested_at)");
         if (await ask.ExecuteScalarAsync(ct) is not string to) return;
         string? problem = null;
         try
         {
             if (PasswordRules.Address(to) is not { } address) problem = "This is not an email address.";
-            else if (!await CountAsync(address, ct)) problem = "Today's limit for emails is reached.";
-            else await sender.SendAsync(_settings, address, "Test email", $"This is a test email from Talerino. Your server can send email.\n\n--\nTalerino, {_domain}\n", ct);
+            else if (!await CountAsync(settings, address, ct)) problem = "Today's limit for emails is reached.";
+            else await sender.SendAsync(settings, address, "Test email", $"This is a test email from Talerino. Your server can send email.\n\n--\nTalerino, {_domain}\n", ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested) { problem = Problem(e); }
+        if (PasswordRules.Address(to) is { } logged) await LogAsync("test", logged, problem is null ? "sent" : "failed", problem, ct);
         await using var done = data.CreateCommand("update app.sign_in_settings set mail_tested_at = now(), mail_test_problem = @p");
         done.P("p", problem, NpgsqlDbType.Text);
         await done.ExecuteNonQueryAsync(ct);
@@ -169,12 +214,12 @@ public sealed class Mail(IConfiguration config, NpgsqlDataSource data, SignInKey
 
     private static string Problem(Exception e) => e switch
     {
-        AuthenticationException => "The mail server does not accept the user name or the password (MAIL_USER, MAIL_PASSWORD).",
-        SslHandshakeException or NotSupportedException => "No encrypted connection to the mail server is possible. Check MAIL_PORT: 587 or 465.",
-        SmtpCommandException { ErrorCode: SmtpErrorCode.SenderNotAccepted } => "The mail server does not accept the sender address (MAIL_FROM). Verify it with your mail provider.",
+        AuthenticationException => "The mail server does not accept the user name or the password.",
+        SslHandshakeException or NotSupportedException => "No encrypted connection to the mail server is possible. Check the port.",
+        SmtpCommandException { ErrorCode: SmtpErrorCode.SenderNotAccepted } => "The mail server does not accept the sender address. Verify it with your mail provider.",
         SmtpCommandException { ErrorCode: SmtpErrorCode.RecipientNotAccepted } => "The mail server does not accept the recipient address.",
         SmtpCommandException c => $"The mail server refused the email (status {(int)c.StatusCode}).",
-        ServiceNotAuthenticatedException => "The mail server requires a user name and a password (MAIL_USER, MAIL_PASSWORD).",
-        _ => "The mail server cannot be reached. Check MAIL_HOST and MAIL_PORT.",
+        ServiceNotAuthenticatedException => "The mail server requires a user name and a password.",
+        _ => "The mail server cannot be reached. Check its name and the port.",
     };
 }

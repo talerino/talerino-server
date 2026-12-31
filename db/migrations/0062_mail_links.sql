@@ -1,5 +1,6 @@
 -- Accounts that people make themselves, and forgotten passwords, by a link sent to their address (docs/auth.md, "By email").
--- Only a server with a mail server in .env sends any. The console can't name one: whoever got into it could have the links sent to themselves.
+-- Only a server with a mail server sends any: from .env, or from the console once the server's own command has confirmed it. Otherwise
+-- whoever got into the console could have the links sent to themselves.
 
 -- 'register' makes a new account, 'forgot' sets a password for a person there is. Both are made only by mail_link below.
 alter table app.sign_in_links
@@ -108,16 +109,69 @@ begin
 end
 $$;
 
--- The console shows which mail server .env has, and can ask the app for a test email.
+-- ---------- the mail server ----------
+-- As entered in the console. Without a row, or until it is confirmed: as .env says.
+create table app.mail_server (
+  only_row      boolean primary key default true check (only_row),
+  host          text not null check (length(host) between 1 and 253),
+  port          int not null check (port in (587, 465, 2525)),   -- always encrypted
+  username      text not null default '' check (length(username) <= 320),
+  sender        text not null check (length(sender) between 3 and 320),
+  per_day       int not null default 250 check (per_day between 1 and 100000),
+  secret_sealed bytea check (octet_length(secret_sealed) between 1 and 2000),   -- for the app only, bound to host, port and user name
+  has_secret    boolean generated always as (secret_sealed is not null) stored,
+  updated_at    timestamptz not null default now()
+);
+-- Confirmed with the server's command (approve-mail), and only there. The sender counts too: what can't be delivered goes back to it.
+create table app.mail_approvals (
+  host     text not null,
+  port     int not null,
+  username text not null,
+  sender   text not null,
+  added_at timestamptz not null default now(),
+  primary key (host, port, username, sender)
+);
+alter table app.mail_server enable row level security;
+alter table app.mail_approvals enable row level security;
+create policy mail_server_app on app.mail_server for select to ctrack_app using (true);
+create policy mail_server_admin on app.mail_server for all to ctrack_admin using (true) with check (true);
+create policy mail_approvals_read on app.mail_approvals for select to ctrack_app, ctrack_admin using (true);
+grant select on app.mail_server, app.mail_approvals to ctrack_app;
+grant select on app.mail_approvals to ctrack_admin;
+grant select (only_row, host, port, username, sender, per_day, has_secret, updated_at), insert (host, port, username, sender, per_day, secret_sealed),
+  update (host, port, username, sender, per_day, secret_sealed, updated_at), delete on app.mail_server to ctrack_admin;
+
+-- What went out, for the console: when, what kind, to whom in outline (v…@example.com), and what came of it. No link, no text, 30 days.
+create table app.mail_log (
+  id        bigserial primary key,
+  at        timestamptz not null default now(),
+  kind      text not null check (kind in ('register', 'forgot', 'known', 'other', 'unconfirmed', 'test')),
+  recipient text not null check (length(recipient) <= 330),
+  state     text not null check (state in ('sent', 'failed', 'limit', 'refused')),   -- refused: nothing was sent, as the address may not register or has no account
+  problem   text check (length(problem) <= 300)    -- one of the app's own sentences
+);
+create index mail_log_at_idx on app.mail_log (at desc);
+alter table app.mail_log enable row level security;
+create policy mail_log_admin on app.mail_log for select to ctrack_admin using (true);
+grant select on app.mail_log to ctrack_admin;
+
+create function app.mail_logged(p_kind text, p_recipient text, p_state text, p_problem text) returns void
+language sql security definer set search_path = app, pg_temp as $$
+  delete from app.mail_log where at < now() - interval '30 days';
+  insert into app.mail_log (kind, recipient, state, problem) values (p_kind, p_recipient, p_state, p_problem);
+$$;
+
+-- Which mail server the app uses now, and the console's wish for a test email.
 alter table app.sign_in_settings
-  add column mail_server            text check (length(mail_server) <= 700),
+  add column mail_in_use            text check (length(mail_in_use) <= 700),
+  add column mail_from_env          boolean not null default false,
   add column mail_test_to           text check (length(mail_test_to) <= 320),
   add column mail_test_requested_at timestamptz,
   add column mail_tested_at         timestamptz,
-  add column mail_test_problem      text check (length(mail_test_problem) <= 300);   -- one of the app's own sentences; null: it was accepted
-grant update (mail_server, mail_tested_at, mail_test_problem) on app.sign_in_settings to ctrack_app;
+  add column mail_test_problem      text check (length(mail_test_problem) <= 300);   -- null: it was accepted
+grant update (mail_in_use, mail_from_env, mail_tested_at, mail_test_problem) on app.sign_in_settings to ctrack_app;
 grant update (mail_test_to, mail_test_requested_at) on app.sign_in_settings to ctrack_admin;
 
-revoke execute on function app.mail_count(bytea[], int[]), app.mail_link(bytea, text, text, boolean) from public;
-grant execute on function app.mail_count(bytea[], int[]), app.mail_link(bytea, text, text, boolean) to ctrack_app;
--- ctrack_admin and ctrack_worker: neither function.
+revoke execute on function app.mail_count(bytea[], int[]), app.mail_link(bytea, text, text, boolean), app.mail_logged(text, text, text, text) from public;
+grant execute on function app.mail_count(bytea[], int[]), app.mail_link(bytea, text, text, boolean), app.mail_logged(text, text, text, text) to ctrack_app;
+-- ctrack_admin and ctrack_worker: none of these functions.

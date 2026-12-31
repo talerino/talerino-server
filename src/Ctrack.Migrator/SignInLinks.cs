@@ -9,15 +9,17 @@ namespace Ctrack.Migrator;
 ///   docker compose run --rm migrator reset-password &lt;address or number&gt; [--also-second-factor]
 ///   docker compose run --rm migrator invite &lt;address&gt; [name]
 ///   docker compose run --rm migrator approve-client &lt;google, entra or issuer&gt; &lt;client id&gt;
+///   docker compose run --rm migrator approve-mail
 /// The first two print a link that works once. It needs the schema owner's connection, which only this container gets: neither the app nor
 /// the admin console can make a link for somebody who has an account.
 /// </summary>
 public static class SignInLinks
 {
-    public static bool Knows(string[] args) => args is ["reset-password" or "invite" or "approve-client", ..];
+    public static bool Knows(string[] args) => args is ["reset-password" or "invite" or "approve-client" or "approve-mail", ..];
 
-    public static async Task<int> RunAsync(string connectionString, string? domain, string[] args, TextWriter say, TextWriter wrong)
+    public static async Task<int> RunAsync(string connectionString, string? domain, string[] args, TextWriter say, TextWriter wrong, TextReader? answer = null)
     {
+        if (args[0] == "approve-mail") return await ApproveMailAsync(connectionString, args, say, wrong, answer);
         if (args[0] == "approve-client") return await ApproveAsync(connectionString, args, say, wrong);
         var clear = args.Contains("--also-second-factor");
         var words = args.Where(a => a != "--also-second-factor").ToArray();
@@ -59,6 +61,42 @@ public static class SignInLinks
         await Audit.WriteAsync(conn, tx, "system", "server", "sign_in.client_approved");
         await tx.CommitAsync();
         await say.WriteLineAsync("Approved. Verify the client ID with the provider: the owner of that client could sign in as other users.");
+        return 0;
+    }
+
+    /// <summary>
+    /// The mail server that the console has entered is used only after this. It shows what is entered now and confirms exactly that, so that
+    /// a change between looking and answering isn't confirmed with it.
+    /// </summary>
+    private static async Task<int> ApproveMailAsync(string connectionString, string[] args, TextWriter say, TextWriter wrong, TextReader? answer)
+    {
+        if (args.Length != 1) { await wrong.WriteLineAsync("Use: approve-mail"); return 2; }
+        await using var data = NpgsqlDataSource.Create(connectionString);
+        MailServer server;
+        await using (var cmd = data.CreateCommand("select host, port, username, sender from app.mail_server"))
+        await using (var r = await cmd.ExecuteReaderAsync())
+        {
+            if (!await r.ReadAsync()) { await wrong.WriteLineAsync("No mail server is entered in the admin console (Email)."); return 1; }
+            server = new MailServer(r.GetString(0), r.GetInt32(1), r.GetString(2), r.GetString(3));
+        }
+        if (server.Problem is { } problem) { await wrong.WriteLineAsync($"The mail server in the admin console cannot be used: {problem}"); return 1; }
+        await say.WriteLineAsync($"Entered in the admin console:\n\n  Server:    {server.Host}, port {server.Port}\n  User name: {(server.User.Length > 0 ? server.User : "none")}\n  Sender:    {server.Sender}\n");
+        await say.WriteLineAsync("Whoever controls this mail account can read the links that set people's passwords. Confirm it only if it is yours.");
+        await say.WriteAsync("Type yes to confirm: ");
+        if ((answer is null ? null : await answer.ReadLineAsync())?.Trim().ToLowerInvariant() != "yes") { await say.WriteLineAsync("\nNot confirmed. Nothing was changed."); return 1; }
+        await using var conn = await data.OpenConnectionAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+        await using (var cmd = new NpgsqlCommand("insert into app.mail_approvals (host, port, username, sender) values (@h, @p, @u, @s) on conflict do nothing", conn, tx))
+        {
+            cmd.Parameters.AddWithValue("h", server.Host);
+            cmd.Parameters.AddWithValue("p", server.Port);
+            cmd.Parameters.AddWithValue("u", server.User);
+            cmd.Parameters.AddWithValue("s", server.Sender);
+            await cmd.ExecuteNonQueryAsync();
+        }
+        await Audit.WriteAsync(conn, tx, "system", "server", "sign_in.mail_approved");
+        await tx.CommitAsync();
+        await say.WriteLineAsync("\nConfirmed. It is used within a few seconds. Send a test email from the admin console.");
         return 0;
     }
 

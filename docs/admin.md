@@ -53,7 +53,7 @@ docker compose exec postgres psql -U postgres -d ctrack_admin \
 
 Sharing with other people is done by the users themselves (communities, see sharing.md).
 
-**Email.** With a mail server in `.env` (auth.md, "By email") people who may join create their account themselves and reset a forgotten password. Admin console › Sign-in › Email shows the server and sends a test email; it can't be changed there.
+**Email.** Admin console › Email: the mail server, a test email, and what went out in the last 30 days. With one, people who may join create their account themselves and reset a forgotten password. After saving another server, user name or sender run `docker compose run --rm migrator approve-mail` on the server; until then it isn't used (auth.md, "By email").
 
 **Somebody can't get in any more.** They have a recovery code or another connected way: they can help themselves, the sign-in page says how. Otherwise only the server's command helps (operations.md, "Lost access"). The console can't, on purpose.
 

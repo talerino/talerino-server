@@ -13,12 +13,6 @@ public sealed record MethodRow(Guid Id, SignInKind Kind, string Name, int Positi
     public bool Testing => TestRequestedAt is { } asked && (TestedAt is null || TestedAt < asked);
 }
 public sealed record JoinSettings(bool? Open, string[]? Addresses);
-/// <param name="Server">The mail server that .env has; null: none.</param>
-public sealed record MailState(string? Server, DateTime? TestRequestedAt, DateTime? TestedAt, string? Problem)
-{
-    public bool Testing => TestRequestedAt is { } asked && (TestedAt is null || TestedAt < asked);
-}
-
 /// <param name="State">open, used, withdrawn or expired.</param>
 public sealed record InvitationRow(Guid Id, string Email, string Name, DateTime CreatedAt, DateTime ExpiresAt, string State);
 
@@ -96,18 +90,6 @@ public sealed partial class AdminData
         cmd.Parameters.Add(new NpgsqlParameter("o", NpgsqlDbType.Boolean) { Value = (object?)s.Open ?? DBNull.Value });
         cmd.Parameters.Add(new NpgsqlParameter("a", NpgsqlDbType.Array | NpgsqlDbType.Text) { Value = (object?)s.Addresses ?? DBNull.Value });
     }, adminName, "sign_in.who_may_join", null);
-
-    /// <summary>What the app says about its mail server, and the last test.</summary>
-    public async Task<MailState> MailAsync()
-    {
-        await using var cmd = data.CreateCommand("select mail_server, mail_test_requested_at, mail_tested_at, mail_test_problem from app.sign_in_settings");
-        await using var r = await cmd.ExecuteReaderAsync();
-        if (!await r.ReadAsync()) return new MailState(null, null, null, null);
-        return new MailState(r.IsDBNull(0) ? null : r.GetString(0), r.IsDBNull(1) ? null : r.GetDateTime(1), r.IsDBNull(2) ? null : r.GetDateTime(2), r.IsDBNull(3) ? null : r.GetString(3));
-    }
-
-    public Task TestMailAsync(string to, string adminName) => ChangeAsync("update app.sign_in_settings set mail_test_to = @t, mail_test_requested_at = now()",
-        cmd => cmd.Parameters.AddWithValue("t", to), adminName, "sign_in.mail_tested", null);
 
     public async Task<List<InvitationRow>> InvitationsAsync()
     {
