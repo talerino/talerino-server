@@ -10,7 +10,8 @@ is() { [ "$2" = "$3" ] || fail "$1: expected '$2', got '$3'"; }
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 number() { (cd "$1" && bash "$script" take "$2" 2> /dev/null); }
 
-git init -q --bare hub.git; git clone -q hub.git a 2> /dev/null; cd a
+# A push doesn't hand the settings above on to the receiving side, so that one has them itself.
+git init -q --bare hub.git; for k in receive.autogc maintenance.auto; do git -C hub.git config "$k" false; done; git clone -q hub.git a 2> /dev/null; cd a
 mkdir -p db/migrations; touch db/migrations/0001_core.sql
 compat() { printf '{"agents":{"ocr-agent":{"oldestThatWorks":"%s","needsServer":%s},"backup-agent":{"oldestThatWorks":"0.1.0","needsServer":0}}}\n' "$1" "$2" > compatibility.json; }
 commit() { git add -A; git commit -q --allow-empty -m "$1"; git push -q origin HEAD; }
