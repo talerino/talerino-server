@@ -11,6 +11,8 @@ for try in 1 2 3 4; do
   [ "$try" -lt 4 ] || { echo "The images can't be fetched." >&2; exit 1; }
   echo "Trying again"; sleep "${CTRACK_RETRY_SECONDS:-10}"
 done
+# Servers from up to build 120 have the bank plugin's key in a file. It is taken into the volume that only this plugin gets; the file stays.
+if [ -s secrets/plugin-bank.key ]; then docker compose run --rm --no-deps -T prepare import-plugin-key bank < secrets/plugin-bank.key; fi
 running=$(plugins docker compose --profile plugins ps --services --status running)
 docker compose up -d --remove-orphans
 known=$(plugins docker compose --profile plugins config --services)

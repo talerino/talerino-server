@@ -66,7 +66,7 @@ public class ServicesModel(AdminData data, DockerClient docker) : PageModel
         { State: "running", Health: "starting" } => ("starting", "muted"),
         { State: "running", Health: "healthy" } => ("running, healthy", "ok"),
         { State: "running" } => ("running", "ok"),
-        { State: "exited", ExitCode: 0, Service: "migrator" } => ("finished", "ok"),
+        { State: "exited", ExitCode: 0, Service: "migrator" or "prepare" } => ("finished", "ok"),
         { State: "exited" } => ($"stopped (code {s.ExitCode})", "warn"),
         _ => (s.State, "warn"),
     };

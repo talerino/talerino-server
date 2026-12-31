@@ -5,6 +5,8 @@
 docs
 deploy/*
 !deploy/talerino.sh
+!deploy/Caddyfile
+!deploy/postgres
 tests
 web/node_modules
 web/dist

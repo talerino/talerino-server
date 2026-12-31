@@ -4,6 +4,9 @@ using Ctrack.Core;
 using Ctrack.Migrator;
 using Ctrack.Versions;
 
+// Before everything else: passwords, keys and the web server's settings. In the service "prepare".
+if (args is ["prepare", ..]) return Prepare.FromEnvironment().Run(args[1..], Console.In);
+
 if (args is ["backup"])
 {
     var super = Environment.GetEnvironmentVariable("CTRACK_BACKUP_CS") ?? throw new InvalidOperationException("Set CTRACK_BACKUP_CS to the superuser's connection string");

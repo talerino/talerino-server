@@ -8,7 +8,7 @@ fail() { echo "FAILED: $1" >&2; exit 1; }
 mkdir bin stack; cp "$here/backup.sh" stack/
 cat > bin/docker <<'X'
 #!/usr/bin/env bash
-case "$*" in *check-files*) [ -z "${UNREADABLE:-}" ] ;; *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
+case "$*" in *show-keys*) [ -z "${NOKEYS:-}" ] || exit 1; printf 'CTRACK_FILES_KEY=kept+/=\nCTRACK_SIGNIN_KEY=ks=\nCTRACK_PASSWORD_KEY=kp=\n' ;; *check-files*) [ -z "${UNREADABLE:-}" ] ;; *kept_until*) echo "$*" >> "$LOG.dumps" ;; *pg_dump*) echo "$*" >> "$LOG.dumps"; echo dump; [ -z "${DUMP_DIES:-}" ] ;; *) echo files ;; esac
 X
 printf '#!/usr/bin/env bash\necho "for $2"; cat\n' > bin/age
 printf '#!/usr/bin/env bash\necho "$*" >> "$LOG"; [ -z "${OFFSITE_FAILS:-}" ]\n' > bin/rclone
@@ -43,6 +43,12 @@ if backup UNREADABLE=1; then fail "documents that can't be opened again, and it 
 grep -F "NOT complete" said > /dev/null && grep -F " offsite:bucket/ctrack --include" "$LOG" > /dev/null || fail "an incomplete copy is still a copy, and has to be said"
 if backup OFFSITE_FAILS=1; then fail "a copy that didn't arrive counted"; fi
 if grep -F delete "$LOG" > /dev/null; then fail "older copies were deleted without a new one"; fi
+# A newer installation keeps the keys in a volume and has none in .env.
+sed -i '/^CTRACK_.*_KEY=/d' stack/.env
+backup A=1 || { cat said; fail "keys from the volume"; }
+[ "$(tail -n 1 "$BACKUP_DIR"/files-*.key.age)" = kept+/= ] && [ "$(tail -n 2 "$BACKUP_DIR"/signin-*.keys.age)" = "$(printf 'CTRACK_SIGNIN_KEY=ks=\nCTRACK_PASSWORD_KEY=kp=')" ] || fail "the kept keys are not in the backup"
+if backup NOKEYS=1; then fail "a backup without the keys"; fi
+[ -z "$(ls "$BACKUP_DIR" 2> /dev/null)" ] || fail "a backup that lacks the keys was begun"
 sed -i '/BACKUP_AGE_RECIPIENT/d' stack/.env
 if backup A=1; then fail "it ran without a key"; fi
 grep -F "BACKUP_AGE_RECIPIENT is not set" said > /dev/null || fail "it didn't say what is missing"

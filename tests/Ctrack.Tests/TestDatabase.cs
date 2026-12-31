@@ -65,7 +65,7 @@ public sealed class TestDatabase
         return b.ConnectionString;
     }
 
-    private static string FindMigrations()
+    internal static string FindMigrations()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {

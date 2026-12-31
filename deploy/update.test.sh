@@ -22,7 +22,7 @@ send() { curl -kfsS -b "$jar" -c "$jar" -H 'X-Ctrack-Csrf: 1' -H 'Content-Type: 
 for _ in $(seq 1 15); do curl -kfsS --retry 10 --retry-all-errors https://localhost/auth/methods | grep -q '"password":null' || break; sleep 1; done
 send /auth/local/link/accept "{\"token\":\"$token\",\"name\":\"Ana Demo\",\"password\":\"green-Kettle-41-window\"}" > /dev/null
 send /api/accounts '{"name":"From before","currency":"EUR"}' > /dev/null
-cp "$at/.env" "$work/before"
+cp "$at/.env" "$work/before"; bank=$(cat "$at/secrets/plugin-bank.key" 2> /dev/null || true)
 
 echo "== to this version, with the script from before"
 mkdir "$work/bin"; printf '#!/bin/sh\nfor a in "$@"; do [ "$a" != pull ] || exit 0; done\nexec %s "$@"\n' "$(command -v docker)" > "$work/bin/docker"; chmod +x "$work/bin/docker"
@@ -32,6 +32,7 @@ works() {
   curl -kfsS -b "$jar" https://localhost/api/accounts | grep -q "From before" || fail "the data is gone, or nobody is signed in"
   (cd "$at" && docker compose exec -T api sh -c 'test -s /app/web/index.html') || fail "not this version"
   [ ! -d "$at/web" ] || fail "the old web app is still there"
+  [ -z "$bank" ] || [ "$(cd "$at" && docker run --rm -v ctrack_keys-plugin-bank:/k:ro --entrypoint cat ghcr.io/talerino/talerino-server:ci /k/plugin_bank_key)" = "$bank" ] || fail "the bank plugin got another key"
   diff <(sed '/^CTRACK_VERSION=/d' "$work/before") <(sed '/^CTRACK_VERSION=/d' "$at/.env") > /dev/null || fail "the settings changed"
 }
 update "$at/install.sh"; works

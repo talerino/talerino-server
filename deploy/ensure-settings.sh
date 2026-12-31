@@ -33,6 +33,10 @@ put() {
   chmod 600 "$new"; mv "$new" .env; trap - EXIT
 }
 
+# "prepare" (docker-compose.yml) makes the keys of a new installation and keeps them in a volume. This is for servers from before, which have
+# them in .env: what is missing there is made there.
+if grep -qx ctrack_pgdata <<< "$volumes" && ! grep -qx ctrack_keys <<< "$volumes"; then
+
 # The key the documents are encrypted with. A new one for a server that has documents already would hide that the old one is gone.
 if ! has CTRACK_FILES_KEY; then
   stored=""
@@ -72,24 +76,14 @@ if ! has CTRACK_PASSWORD_KEY; then
   echo "A key for passwords was made and put into .env."
 fi
 
-# Keys of plugins with storage of their own (docs/plugins.md): files and not lines in .env, so that only that plugin's container gets one and no
-# "docker inspect" shows it. The folder is closed; the files have to be readable for the container's user. Without the old one people set that
-# plugin up again, nothing else is lost.
-mkdir -p secrets; chmod 700 secrets
-for plugin in bank; do
-  file=secrets/plugin-$plugin.key
-  if [ ! -s "$file" ]; then
-    # What the plugin stores opens only with the old key. A new one would make it useless without a word, so that is a decision.
-    if grep -qx "ctrack_plugin-$plugin" <<< "$volumes"; then
-      echo "The key of the plugin $plugin is missing: $PWD/$file. Restore it. If it is lost, delete what it protected, and people set the plugin up again:" >&2
-      echo "  docker compose --profile plugins rm -sf plugin-$plugin && docker volume rm ctrack_plugin-$plugin" >&2
-      exit 1
-    fi
-    made=$(openssl rand -base64 32); printf '%s\n' "$made" > "$file.new"
-    chmod 644 "$file.new"; mv "$file.new" "$file"
-    echo "A key for the plugin $plugin was made: $PWD/$file"
-  fi
-done
+# The key of a plugin with storage of its own was a file here. "start-stack.sh" takes it into the volume that only that plugin gets.
+if grep -qx ctrack_plugin-bank <<< "$volumes" && [ ! -s secrets/plugin-bank.key ]; then
+  echo "The key of the plugin bank is missing: $PWD/secrets/plugin-bank.key. Restore it. If it is lost, delete what it protected, and people set the plugin up again:" >&2
+  echo "  docker compose --profile plugins rm -sf plugin-bank && docker volume rm ctrack_plugin-bank" >&2
+  exit 1
+fi
+
+fi # a server from before
 
 # A line that mentions backup.sh stays as it is, also one that was switched off with #.
 if has BACKUP_AGE_RECIPIENT && has BACKUP_RCLONE_REMOTE; then

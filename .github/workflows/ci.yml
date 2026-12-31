@@ -118,7 +118,7 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/two-files.test.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: database updates that were released stay as they are
         run: |
           git fetch -q --depth=1 origin 'refs/tags/server-*:refs/tags/server-*'
@@ -185,12 +185,12 @@ jobs:
           docker image ls ghcr.io/talerino/talerino-server:ci
           bash deploy/make-setup.sh ci "$RUNNER_TEMP/setup"
           docker build -q -f deploy/setup.Dockerfile -t ghcr.io/talerino/ctrack-setup:ci "$RUNNER_TEMP/setup"
-      - name: A new installation, and from the version that people have to this one
+      - name: A new installation with two files and with the script, and from the version that people have to this one
         run: |
           own=ghcr.io/talerino
           plugins=$(grep -oE "$own/talerino-plugin-[a-z0-9]+:[0-9]+" deploy/docker-compose.yml | tr '\n' ' ')
           for one in $plugins; do for try in 1 2 3 4; do docker pull -q "$one" && break; [ "$try" -lt 4 ]; sleep 15; done; done
-          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $plugins $own/ctrack-setup:ci" install.test.sh update.test.sh
+          bash deploy/on-a-clean-computer.sh "$own/talerino-server:ci $plugins $own/ctrack-setup:ci" two-files.test.sh install.test.sh update.test.sh
 
   # The Vultr first-boot script, run for real on fresh Ubuntu 26.04 runner VMs, once per VPN choice. 26.04 is the only supported server version.
   bootstrap:
