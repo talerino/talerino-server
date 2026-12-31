@@ -62,7 +62,18 @@ def code(secret, step):
     return f"{(struct.unpack('>I', digest[at:at + 4])[0] & 0x7fffffff) % 1_000_000:06}"
 
 
+def ready():
+    """Passwords are offered a moment after the first invitation, or after a start."""
+    for _ in range(60):
+        status, text, _ = Browser().raw("GET", "/auth/methods")
+        if status == 200 and json.loads(text)["password"]:
+            return
+        time.sleep(1)
+    stop("Signing in with a password is not offered")
+
+
 def fill(state, *links):
+    ready()
     today, people = date.today(), []
     for link, name in zip(links, ("Ana", "Bor")):
         b = Browser()
@@ -124,6 +135,7 @@ def look(b):
 
 def compare(state):
     was = json.load(open(state))
+    ready()
     ana, bor = Browser(), Browser()
     if ana.raw("GET", "/api/me")[0] != 401:
         stop("Open to somebody who has not signed in")

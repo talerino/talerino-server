@@ -10,7 +10,7 @@ fail() { echo "FAILED: $*"; exit 1; }
 db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
 use() { python3 "$here/restore-test.py" "$@"; }
 keys() { docker compose run --rm --no-deps -T prepare show-keys < /dev/null 2> /dev/null; }
-ready() { for _ in $(seq 1 60); do ! curl -kfsS https://localhost/auth/methods 2> /dev/null | grep -q '"password":"' || return 0; sleep 2; done; fail "the server isn't ready"; }
+ready() { for _ in $(seq 1 60); do ! curl -kfsS -o /dev/null https://localhost/auth/methods 2> /dev/null || return 0; sleep 2; done; fail "the server isn't ready"; }
 # What stands in each table, as one line a table. Not the list of the copies themselves: the last one is still being made while it is taken.
 tables() {
   db -d "$1" -c "select format('select %L || '' '' || count(*) || '' '' || coalesce(md5(string_agg(t::text, chr(10) order by t::text collate \"C\")), ''-'') from %I.%I t;', n.nspname || '.' || c.relname, n.nspname, c.relname)
