@@ -148,7 +148,7 @@ public class InventoryTests
 }
 
 /// <summary>Runs one statement in its own transaction, optionally as a ctrack user.</summary>
-internal static class Q
+public static class Q
 {
     public static async Task Exec(string cs, Guid? asUser, string sql) => await Scalar<object?>(cs, asUser, sql);
 
