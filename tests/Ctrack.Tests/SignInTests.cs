@@ -302,7 +302,7 @@ public class SignInTests
             Assert.True(e.SqlState == "42501", $"{sql}: {e.SqlState}");
         }
         // The worker has nothing to do with it at all.
-        foreach (var table in new[] { "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "sign_in_methods", "sign_in_settings", "sign_in_clients" })
+        foreach (var table in new[] { "local_accounts", "recovery_codes", "sessions", "sign_in_links", "sign_in_tries", "mail_counts", "sign_in_methods", "sign_in_settings", "sign_in_clients" })
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Q.Exec(f.Db.ConnectionString("ctrack_worker"), null, $"select count(*) from app.{table}"))).SqlState);
         // An invitation for somebody who has an account is refused, and the console learns only whether one was used.
         Assert.False(await f.Console().InviteAsync(PairingCode.Hash("x"), "ANA@example.com", "", "root"));
