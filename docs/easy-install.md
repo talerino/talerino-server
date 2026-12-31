@@ -56,7 +56,8 @@ Another web server or a reverse proxy on ports 80 and 443 can't be used in front
 
 The data is in Docker's volumes (`docker volume ls`, those that start with `ctrack_`), not in the folder.
 
-- **Update:** fetch the stack file again (the second command of step 1), then `docker compose up -d`. The file names the version, so both always fit. Settings, keys and data stay. If you use plugins: `docker compose --profile plugins pull` first, then start them again in the admin console.
+- **Update:** fetch the stack file again (the second command of step 1), then `docker compose up -d`. The file names the version, so both always fit. Settings, keys and data stay, and the database is copied before it changes (operations.md, Undo an update). A line `CTRACK_VERSION=` in `.env` would hold the old version: take it out. If you use plugins: `docker compose --profile plugins pull` first, then start them again in the admin console.
+- **Try what is coming:** the file from a [pre-release](https://github.com/talerino/talerino-server/releases) instead of the latest. Going back from one can mean undoing its update.
 - **Another person:** `docker compose run --rm migrator invite name@example.com` prints a link for them.
 - **Admin console:** `docker compose run --rm admin create-admin yourname`, then `http://localhost:8081` on that computer. From another one: `ssh -L 8081:localhost:8081 you@computer`. admin.md
 - **Backups:** set up a recovery key and copies (install.md, step 11). Nothing is backed up before that.

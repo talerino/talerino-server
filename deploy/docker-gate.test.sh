@@ -6,7 +6,7 @@ set -euo pipefail
 work=$(mktemp -d); cd "$(dirname "$0")"; cp -r . "$work/stack"; cd "$work/stack"
 trap 'docker compose down -v > /dev/null 2>&1 || true; docker rm -f stranger > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
 fail() { echo "FAILED: $1"; docker compose logs docker-gate | tail -n 30; exit 1; }
-{ sed 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' .env.example; echo POSTGRES_PASSWORD=ci-only-secret; } > .env
+{ cat .env.example; echo CTRACK_VERSION=ci; echo POSTGRES_PASSWORD=ci-only-secret; } > .env
 docker run -d --name stranger busybox sleep 600 > /dev/null
 docker compose up -d --quiet-pull --pull missing --wait postgres
 docker compose up -d --pull missing docker-gate

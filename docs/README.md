@@ -62,5 +62,6 @@ Decisions (ADRs, in `decisions/`):
 - 0011 One image for the server, one for each plugin
 - 0012 Plugins in repositories of their own
 - 0013 Passwords and keys are made at the first start
+- 0014 A pre-release first, then the same build for everybody
 
 History: [CHANGELOG.md](CHANGELOG.md)

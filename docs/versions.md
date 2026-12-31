@@ -1,6 +1,6 @@
 # Versions
 Summary: Everything that is published (the server, Agent - OCR, Agent - Backup, Agent - Bank) gets the next number of one line, from 101. One file says which builds work together. Too old programs are told so and lose nothing.
-Code: compatibility.json, src/Ctrack.Versions/, deploy/build-number.sh, src/Ctrack.Api/VersionEndpoints.cs, src/Ctrack.Admin/Pages/Versions.cshtml, db/migrations/0032_build_numbers.sql, tests/contracts/, tests/Ctrack.Tests/VersionTests.cs
+Code: compatibility.json, src/Ctrack.Versions/, deploy/build-number.sh, src/Ctrack.Api/VersionEndpoints.cs, src/Ctrack.Admin/Pages/Versions.cshtml, db/migrations/0032_build_numbers.sql, tests/contracts/, tests/Ctrack.Tests/VersionTests.cs, .github/workflows/release.yml, .github/workflows/stable.yml, deploy/publish.sh, deploy/docker-hub.sh, deploy/stack-file.sh
 Related: deployment.md, operations.md, receipt-agent.md, backups.md
 Last updated: 2026-12-31
 
@@ -20,12 +20,19 @@ GitHub › Actions › Run workflow:
 
 | What | Workflow | Then |
 |---|---|---|
-| Server | `release` | approve `production` |
+| Server, to try out | `release` | approve `production`: our own server runs it, then it is a pre-release, `next` |
+| Server, for everybody | `stable`, with the build number | nothing: people update when they want |
 | Agent - OCR | `agent`, tick *Publish it* | download it from Releases |
 | Agent - Backup | `backup-agent`, tick *Publish it* | download it from Releases |
-| Agent - Bank | `release` in `talerino-plugin-bank`, which counts for itself | download it from that repository's Releases |
+| Agent - Bank | `release` in `talerino-plugin-bank` | download it from there |
 
-*Only to try out* makes a pre-release: Talerino tells nobody to update to it. If it is good, untick "pre-release" on its page under Releases; it needs no new build.
+**A server is a pre-release first.** `release` builds it, puts it on our own server, and publishes it: images `<build>` and `next`, and a pre-release on GitHub with `docker-compose.yml`, `env.example` and checksums. Nobody gets it by itself. After some good days `stable` gives the very same build to everybody: `latest` at ghcr.io and Docker Hub, and the latest release on GitHub, all in one run. It refuses a build that isn't published, isn't public, or is older than what people have.
+
+The stack file of a release names its build (`deploy/stack-file.sh`), so whoever downloads it gets the images that fit. `latest` on GitHub is always the server, never an agent.
+
+**Docker Hub** (`talerino/talerino-server`) has the same image under the same names, when the repository has the secret `DOCKERHUB_TOKEN`. The stack file uses ghcr.io.
+
+For an agent, *Only to try out* makes a pre-release: Talerino tells nobody to update to it. If it is good, untick "pre-release" on its page under Releases; it needs no new build.
 
 People are told about a new agent only after the next server release, because the server never looks on the internet: which agents there are is written into it when it is built. So publish agents first, then the server.
 

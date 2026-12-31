@@ -118,7 +118,7 @@ jobs:
             caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: shell scripts
         run: |
-          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/two-files.test.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
+          for f in security/live-check.sh deploy/backup.sh deploy/talerino.sh deploy/install.sh deploy/make-setup.sh deploy/on-a-clean-computer.sh deploy/ensure-settings.sh deploy/start-stack.sh deploy/two-files.test.sh deploy/update.test.sh deploy/stack-file.sh deploy/publish.sh deploy/docker-hub.sh deploy/build-number.sh deploy/postgres/init-roles.sh; do bash -n "$f"; done
       - name: database updates that were released stay as they are
         run: |
           git fetch -q --depth=1 origin 'refs/tags/server-*:refs/tags/server-*'
@@ -131,6 +131,8 @@ jobs:
         run: bash deploy/plugins.test.sh
       - name: build numbers
         run: bash deploy/build-number.test.sh
+      - name: pre-releases, stable releases and Docker Hub
+        run: bash deploy/publish.test.sh
 
   # The server's backup with the real stack file and image: made, opened with the key, restored into an empty database.
   system-backup:

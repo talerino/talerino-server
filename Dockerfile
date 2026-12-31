@@ -44,8 +44,8 @@ LABEL org.opencontainers.image.source="https://github.com/talerino/talerino-serv
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common age \
       && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y --no-install-recommends postgresql-client-17 \
       && rm -rf /var/lib/apt/lists/*
-# Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups, encrypted documents.
-RUN mkdir -p /data/keys /data/backups /data/files && chown "$APP_UID" /data/keys /data/backups /data/files
+# Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups, encrypted documents, copies from before updates.
+RUN mkdir -p /data/keys /data/backups /data/files /data/updates && chown "$APP_UID" /data/keys /data/backups /data/files /data/updates
 COPY --chmod=755 deploy/talerino.sh /usr/local/bin/talerino
 COPY --from=build /out /app
 COPY --from=pages /web/dist /app/web

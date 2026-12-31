@@ -9,8 +9,8 @@ age-keygen -o "$work/key.txt" 2> /dev/null
 files_key=Q8W1aLEtPrho1oKk1RnbfXqg6nwNGdOsfiRw7lvdTe4=
 doc=094ba730-b081-4455-a0b6-de24c3d7fb09 wrapped=016dff4b7c0f5a1c2f7b15bac7175f08bd925494bbcce8be4919272312a8dc60f159317262488331aba6ef926f78562fac23617aca0764e11f118fcbeaf356ff06
 sealed=Q1RGMb0MbijNfu85m5+UhKrylqLQXkmKYTNDoTpdGAvsQRE=
-{ sed -e 's/^CTRACK_VERSION=.*/CTRACK_VERSION=ci/' -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example
-  printf '%s\n' "CTRACK_FILES_KEY=$files_key" CTRACK_SIGNIN_KEY=ci+signin= CTRACK_PASSWORD_KEY=1:ci+password=; } > .env
+{ sed -e "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$(age-keygen -y "$work/key.txt")/" .env.example
+  printf '%s\n' CTRACK_VERSION=ci "CTRACK_FILES_KEY=$files_key" CTRACK_SIGNIN_KEY=ci+signin= CTRACK_PASSWORD_KEY=1:ci+password=; } > .env
 docker compose up -d --quiet-pull --pull missing backup
 db() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -At "$@"; }
 db -d ctrack -c "insert into app.users (email, display_name) values ('ana@example.com', 'Ana Marked')" > /dev/null
