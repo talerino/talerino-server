@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Ctrack.Core;
 using Ctrack.Versions;
 using Npgsql;
 
@@ -114,7 +115,7 @@ public sealed partial class SystemBackup(string connectionString, string recipie
                 var part = Path.Combine(directory, "files.tar.age");
                 parts.Add(part);
                 missing = await MissingAsync(ct);
-                if (missing > 0) log.WriteLine($"{missing} documents have no file on the disk, so the copy lacks them too.");
+                if (missing > 0) log.WriteLine($"{missing} documents have no file on the disk or were stored with another key than the server has now, so the copy can't bring them back.");
                 if (!await PackFilesAsync(part, ct)) return ("other", 0, null, 0);
                 // Without the server's key the documents can't be opened, so it goes along, readable only with the recovery key.
                 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(FilesKey)))
@@ -154,15 +155,19 @@ public sealed partial class SystemBackup(string connectionString, string recipie
     private IEnumerable<FileInfo> StoredFiles() => files is null || !Directory.Exists(files) ? []
         : new DirectoryInfo(files).EnumerateFiles("*", SearchOption.AllDirectories).Where(f => f.Extension != ".part"); // still arriving
 
-    /// <summary>Documents the database knows and the disk doesn't: after a restore without the files, for example.</summary>
-    private async Task<int> MissingAsync(CancellationToken ct)
+    /// <summary>
+    /// Documents that this server couldn't open again: the database knows them and the disk doesn't (after a restore without the files, for example),
+    /// or the server's key, which goes into the copy, isn't the one they were stored with.
+    /// </summary>
+    public async Task<int> MissingAsync(CancellationToken ct)
     {
+        var vault = new FileVault(new DiskFileStore(files ?? ""), Environment.GetEnvironmentVariable(FilesKey));
         var stored = StoredFiles().Select(f => f.Name).ToHashSet();
         await using var data = NpgsqlDataSource.Create(connectionString);
-        await using var all = data.CreateCommand("select replace(storage_key::text, '-', '') from app.document_versions where store = 'disk'");
+        await using var all = data.CreateCommand("select storage_key, wrapped_key from app.document_versions where store = 'disk'");
         await using var r = await all.ExecuteReaderAsync(ct);
         var missing = 0;
-        while (await r.ReadAsync(ct)) if (!stored.Contains(r.GetString(0))) missing++;
+        while (await r.ReadAsync(ct)) if (!stored.Contains(r.GetGuid(0).ToString("N")) || !vault.Opens(r.GetGuid(0), r.GetFieldValue<byte[]>(1))) missing++;
         return missing;
     }
 

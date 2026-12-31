@@ -2,7 +2,7 @@
 Summary: Appointments, birthdays, waste collection, services: when they are, what they are about and what they cost. Shown on their own page, in the calendar, on the overview and with the project or asset they belong to.
 Code: db/migrations/0057_events.sql, src/Ctrack.Api/EventEndpoints.cs, web/src/events.tsx, web/src/pages/Events.tsx
 Related: calendar.md, notifications.md, planned.md, sharing.md, security-privacy.md
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 ## When
 
@@ -24,7 +24,7 @@ The rules of every shared record (sharing.md): private unless given a community;
 
 ## What it costs
 
-- **Expected cost**: a planned cost with `recurring_costs.event_id`, so that it is paid, repeated and forecast like any other (planned.md). Name, amount, repetition and owner follow the event. The due date follows only when the event's dates are changed: some of them may be paid. A skipped date is skipped there too; a paid single cost is not planned again. Deleting the event deletes what is still planned.
+- **Expected cost**: a planned cost with `recurring_costs.event_id`, so that it is paid, repeated and forecast like any other (planned.md). Name, amount, repetition and owner follow the event. The due date is always a day on which the event takes place (`app.event_day`): never one that was left out, never after the last repetition, and on the event's own day of the month. It starts anew only when the event's dates are changed, because some may be paid. Leaving a date out means it needn't be paid; taking that back makes it due again. When the last one is settled nothing is due any more, until the event is made longer. A paid single cost is not planned again. Deleting the event deletes what is still planned.
 - **Payments** (`event_entries`): whole entries, one event at most, so that nothing counts twice. Assigned by paying the planned cost, in the entry's form, or on the event. Only one's own. As with cost centres, everyone who sees the event sees date, amount and payer; shop and category only who may see that entry's details (`app.event_spending`). Totals are per currency; nothing is converted.
 - An entry can be for an event, a project and a cost centre at the same time: three questions about the same money.
 

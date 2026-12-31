@@ -2,7 +2,7 @@
 Summary: What something costs, such as the household, the car or the dog, whoever paid and from whichever account. A cost centre holds no money: the payment leaves the real account once and is only counted here. Slovenian: stroškovno mesto.
 Code: db/migrations/0044_cost_centres.sql, src/Ctrack.Api/CostCentreEndpoints.cs, web/src/costs.tsx, web/src/pages/CostCentres.tsx, CostCentrePage.tsx
 Related: data-model.md, sharing.md, projects.md
-Last updated: 2026-12-25
+Last updated: 2026-12-31
 
 ## Data
 
@@ -18,7 +18,7 @@ An account would hold the money a second time. A project has an estimate, a budg
 
 ## Who sees what
 
-- Everyone who sees the cost centre sees date, amount and who paid (`app.cost_centre_spending`). Contact, category and account only for those who may see them anyway, and that it is a part of a bigger payment only for those who may see the payment. Others' categories show as "Not visible to you". The forms say so before saving.
+- Everyone who sees the cost centre sees date, amount and who paid (`app.cost_centre_spending`). Contact, category and account only for those who may see them anyway, and that it is a part of a bigger payment only for those who may see the payment; the same in an entry's parts and in a person's backup. Others' categories show as "Not visible to you". The forms say so before saving.
 - Only one's own payments can be counted, by whoever may edit the cost centre. Taking one out: whoever may edit it, or whoever paid.
 - Someone who leaves the community leaves their payments counted: that is what it cost.
 - Totals end today; what is dated ahead is listed and counts when its day comes. The average takes the full months since the first payment, within the 12 shown.

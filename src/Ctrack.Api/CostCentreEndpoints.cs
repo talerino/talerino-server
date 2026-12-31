@@ -134,7 +134,7 @@ public static class CostCentreEndpoints
             await Cmd(c, t, "delete from app.cost_centre_entries where centre_id = @id and entry_id = @entry").P("id", id, NpgsqlDbType.Uuid).P("entry", entry, NpgsqlDbType.Uuid).ExecuteNonQueryAsync() == 0 ? Results.NotFound() : Results.NoContent()));
 
         api.MapGet("/entries/{id:guid}/cost-centres", (Guid id, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>
-            Results.Ok(await Cmd(c, t, """select centre_id as "centreId", amount_minor as "amountMinor" from app.cost_centre_entries where entry_id = @id order by amount_minor desc, centre_id""").P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
+            Results.Ok(await Cmd(c, t, """select centre_id as "centreId", case when app.can_see_details(entry_id) then amount_minor end as "amountMinor" from app.cost_centre_entries where entry_id = @id order by 2 desc, centre_id""").P("id", id, NpgsqlDbType.Uuid).RowsAsync())));
 
         // All parts at once. The database checks at the end that they aren't more than the payment.
         api.MapPut("/entries/{id:guid}/cost-centres", (Guid id, CostPartsBody b, HttpContext ctx, Db db) => Run(ctx, db, async (c, t) =>

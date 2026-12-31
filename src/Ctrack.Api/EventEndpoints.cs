@@ -85,7 +85,8 @@ public static class EventEndpoints
             return;
         }
         // The next date that isn't over; of a single event, its own.
-        const string due = "coalesce((select min(d) from app.repeat_days(@on, @unit, @count, @last, case when @unit is null then @on else greatest(@on, current_date) end, case when @unit is null then @on else (greatest(@on, current_date) + make_interval(days => @count * 366))::date end) d), @on)";
+        const string due = "coalesce(app.event_day(@id, greatest(@on, current_date)), @on)";
+        if (b.IntervalUnit is not null && !moved) await FollowAsync(c, t, id);
         var n = await Values(Cmd(c, t, $"""
             update app.recurring_costs set name = @title, expected_minor = @minor, currency = coalesce(@currency, currency), community_id = case when owner_id is null then community_id else @community end,
               interval_unit = @unit, interval_count = @count, item_id = @item, next_due = case when @moved then {due} else next_due end
@@ -98,6 +99,13 @@ public static class EventEndpoints
                 values (app.current_user_id(), @community, @title, 'cost', @unit, @count, {due}, @minor, coalesce(@currency, app.my_currency()), @item, @id)
                 """), b).P("minor", b.ExpectedMinor, NpgsqlDbType.Bigint).P("currency", b.Currency?.Trim().ToUpperInvariant(), NpgsqlDbType.Text).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
     }
+
+    /// <summary>What a repeating event costs is due on a day on which it takes place, and never after its last one. One that had ended goes on when the event does.</summary>
+    private static Task<int> FollowAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id) => Cmd(c, t, """
+        update app.recurring_costs r set active = n.d is not null, next_due = coalesce(n.d, r.next_due)
+        from (select x.id, app.event_day(x.event_id, x.next_due) as d from app.recurring_costs x where x.event_id = @id and x.interval_unit is not null) n
+        where r.id = n.id and (r.active or n.d is not null)
+        """).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
 
     public static void MapEventEndpoints(this WebApplication app)
     {
@@ -164,13 +172,22 @@ public static class EventEndpoints
             NpgsqlCommand On(string sql) => Cmd(c, t, sql).P("id", id, NpgsqlDbType.Uuid).P("on", b.On, NpgsqlDbType.Date);
             if (await On("select 1 from app.events e where id = @id and app.can_edit_event(id) and exists (select 1 from app.repeat_days(e.starts_on, e.interval_unit, e.interval_count, e.repeat_until, @on, @on)) for update").ExecuteScalarAsync() is null)
                 return Results.NotFound();
-            await On("delete from app.event_marks where event_id = @id and on_date = @on").ExecuteNonQueryAsync();
+            var was = await On("delete from app.event_marks where event_id = @id and on_date = @on returning state").ExecuteScalarAsync() as string;
             if (b.State is not null) await On("insert into app.event_marks (event_id, on_date, state) values (@id, @on, @state)").P("state", b.State, NpgsqlDbType.Text).ExecuteNonQueryAsync();
             // What doesn't take place doesn't have to be paid.
             if (b.State == "skipped")
             {
                 await On("delete from app.recurring_costs where event_id = @id and active and interval_unit is null and next_due = @on").ExecuteNonQueryAsync();
                 await On("select app.advance_recurring(id) from app.recurring_costs where event_id = @id and active and next_due = @on").ExecuteNonQueryAsync();
+            }
+            // It takes place after all, so it has to be paid after all: if everything before it is settled and nothing after it.
+            else if (was == "skipped")
+            {
+                await On("""
+                    update app.recurring_costs set next_due = @on, active = true
+                    where event_id = @id and interval_unit is not null and next_due > @on and coalesce(app.event_day(@id, @on + 1) >= next_due, true)
+                    """).ExecuteNonQueryAsync();
+                await FollowAsync(c, t, id);
             }
             return Results.NoContent();
         }));

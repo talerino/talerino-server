@@ -95,6 +95,18 @@ public sealed class InstalmentTests
         Assert.Equal("1691 2000 1692", await ListAsync("(select sum(k.amount_minor) from app.cost_centre_entries k where k.entry_id = e.id)"));
         Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.project_entries"));
 
+        // The first request arrives once more, late: the answer is there again, and nothing of what was changed since comes back.
+        Assert.Equal(HttpStatusCode.Conflict, await TryAsync(New(3)));
+        Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.project_entries"));
+        var plain = Guid.NewGuid();
+        object Bought() => new { id = plain, accountId = card, kind = "expense", occurredOn = "2026-01-31", amountMinor = 10_000, payee = "Shop", visibility = "amount_only", instalments = 2, project = new { projectId = project } };
+        Assert.Equal(HttpStatusCode.Created, await TryAsync(Bought()));
+        Assert.Equal(2, await Q.Scalar<long>(super, null, "select count(*) from app.project_entries"));
+        await Q.Exec(super, null, "delete from app.project_entries");
+        Assert.Equal(HttpStatusCode.OK, await TryAsync(Bought()));
+        Assert.Equal(0, await Q.Scalar<long>(super, null, "select count(*) from app.project_entries"));
+        (await a.DeleteAsync($"/api/entries/{plain}")).EnsureSuccessStatusCode();
+
         // Nobody else can delete it. Who made it deletes all of it, and nothing else.
         var other = Guid.NewGuid();
         await a.PostJsonAsync("/api/entries", new { id = other, accountId = card, kind = "expense", occurredOn = "2026-02-01", amountMinor = 100, payee = "Shop" });

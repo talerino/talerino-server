@@ -111,14 +111,14 @@ public static class ForecastEndpoints
                 }
                 if (await Cmd(c, t, "select 1 from app.currencies where code = @code and active").P("code", currency, NpgsqlDbType.Text).ExecuteScalarAsync() is null)
                     return Results.BadRequest("Select a currency from the list");
+                // Those budgets never said their currency; they were shown in the default one. Asked before anything is saved.
+                if (from == "budgets" && currency != (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!)
+                    return Results.BadRequest("Monthly budgets are in your default currency. Select that currency or another starting point.");
                 var id = (Guid)(await Cmd(c, t, """
                     insert into app.forecasts (owner_id, community_id, name, note, currency, starts_on, months, parts)
                     values (app.current_user_id(), @community, @name, @note, @currency, @start, @months, @parts) returning id
                     """).P("community", b.CommunityId, NpgsqlDbType.Uuid).P("name", b.Name.Trim(), NpgsqlDbType.Text).P("note", Text(b.Note), NpgsqlDbType.Text)
                     .P("currency", currency, NpgsqlDbType.Text).P("start", start, NpgsqlDbType.Date).P("months", months, NpgsqlDbType.Integer).P("parts", parts, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
-                // Those budgets never said their currency; they were shown in the default one.
-                if (from == "budgets" && currency != (string)(await Cmd(c, t, InventoryEndpoints.DefaultCurrencySql).ExecuteScalarAsync())!)
-                    return Results.BadRequest("Monthly budgets are in your default currency. Select that currency or another starting point.");
                 await AddAccountsAsync(c, t, id, b.AccountIds ?? []);
                 var fill = from switch
                 {
@@ -208,7 +208,8 @@ public static class ForecastEndpoints
 
     /// <summary>
     /// A row per category with what it really was in the same part of the period before; one that isn't over yet has what there is.
-    /// Shared: planned amounts are for everybody who sees the forecast, so entries whose details are not for everyone stay out.
+    /// Shared: planned amounts are for everybody who sees the forecast, so only entries go in that all of them see with their details: those of
+    /// accounts of the same community, unless their details are not for everyone.
     /// </summary>
     private static async Task<Skipped?> FromActualAsync(NpgsqlConnection c, NpgsqlTransaction t, Guid id, DateOnly start, int months, int parts, bool shared)
     {

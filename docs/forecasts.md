@@ -2,7 +2,7 @@
 Summary: Income, spending and savings planned for a period by category, compared with the ledger. High-level planning; bills and projects stay in Planned and Projects. Nothing here changes an account.
 Code: db/migrations/0022_forecasts.sql, src/Ctrack.Api/ForecastEndpoints.cs, web/src/forecast.ts, web/src/pages/Forecasts.tsx, web/src/pages/ForecastPage.tsx
 Related: data-model.md, exchange-rates.md, sharing.md
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 Design: superpowers/specs/2026-12-22-forecasts-design.md
 
@@ -11,7 +11,7 @@ Design: superpowers/specs/2026-12-22-forecasts-design.md
 - A forecast has a first month, 1 to 60 months, and parts of equal length; a part is one or more whole months. Period, parts and currency don't change afterwards, because every amount depends on them. Another period is a new forecast that starts with a copy.
 - A row is a category, a whole group of categories, or an account to save on, with one amount per part (`forecast_rows.amounts`).
 - It can start with what really happened in the same number of months before, with the monthly budgets categories used to have, with a copy, or empty.
-- Planned amounts are read by everyone who sees the forecast. So a shared one that starts from real figures takes only entries whose details everyone on the account sees; what it leaves out is told once after it is made. Sharing a private one later comes with a warning.
+- Planned amounts are read by everyone who sees the forecast. So a shared one that starts from real figures takes only entries from accounts of the same community, and of those only the ones whose details everyone on the account sees: whoever reads the plan could read the entries too. What it leaves out is told once, to the person who made it. Sharing a private one later comes with a warning.
 - Any number of forecasts, also for the same period. They are never added up.
 
 ## What counts as real

@@ -212,4 +212,17 @@ public sealed class DemoTests
     [InlineData("PUT", "/api/documents/11111111-1111-1111-1111-111111111111/community", true)]
     [InlineData("PUT", "/api/document-versions/11111111-1111-1111-1111-111111111111/text", true)]
     public void What_a_visitor_cannot_do(string method, string path, bool refused) => Assert.Equal(refused, DemoMiddleware.Refuses(method, path));
+
+    [Fact]
+    public async Task Visitors_do_not_send_the_server_out_to_ask_about_barcodes()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        await using var server = new DemoServer(db);
+        var who = server.Visitor();
+        await who.PostAsJsonAsync("/auth/demo", new { language = "en" });
+        var answer = await who.PostJsonAsync("/api/barcodes", new { code = "3838800012345" });
+        Assert.False(answer.GetProperty("pending").GetBoolean());
+        Assert.Equal(0L, await Q.Scalar<long>(db.ConnectionString("super"), null, "select count(*) from app.jobs where kind = 'barcode.lookup'"));
+    }
 }

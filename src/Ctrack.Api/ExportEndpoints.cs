@@ -203,7 +203,7 @@ public static class ExportEndpoints
     internal static IResult NoSpace() => Results.Problem("The server does not have enough free space to create the backup.", statusCode: StatusCodes.Status507InsufficientStorage);
 
     /// <summary>The ZIP as an open temporary file at its start; it disappears when it is closed.</summary>
-    internal static async Task<(FileStream File, int Missing)> CreateAsync(Db db, FileVault vault, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
+    public static async Task<(FileStream File, int Missing)> CreateAsync(Db db, FileVault vault, Guid user, bool decimalComma, bool raw, Func<NpgsqlConnection, NpgsqlTransaction, Task> audit, CancellationToken ct)
     {
         // On disk, not in memory: photos can add up.
         var file = new FileStream(Path.Combine(Path.GetTempPath(), $"ctrack-export-{Guid.NewGuid():N}"), new FileStreamOptions
@@ -253,6 +253,8 @@ public static class ExportEndpoints
             await using var w = new StreamWriter(zip.CreateEntry($"restore/{table}.jsonl").Open(), new UTF8Encoding(false));
             // Nor which entry something was bought, sold or paid with, when the person may not see that entry.
             var hide = string.Concat(NamingColumns.Where(n => n.Table == table).Select(n => $" - case when x.{n.Column} is null or {n.Seen.Replace("$", $"x.{n.Column}")} then '' else '{n.Column}' end"));
+            // Whether a payment was assigned whole or in part: as on the page, only for who may see it. No amount says as much as one, so it goes either way.
+            if (table == "cost_centre_entries") hide += " - case when app.can_see_details(x.entry_id) then '' else 'amount_minor' end";
             await using var r = await Cmd(c, t, Expand(table == "entries"
                 // The bank's reference is not among what others may see of an entry.
                 ? $"select (to_jsonb(x) - case when x.created_by = @me then '' else 'source_ref' end)::text from app.entries x where {where}"

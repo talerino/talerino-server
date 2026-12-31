@@ -368,7 +368,7 @@ public static partial class InventoryEndpoints
                     """).P("e", entryId, NpgsqlDbType.Uuid).P("id", id, NpgsqlDbType.Uuid).ExecuteNonQueryAsync();
             }
             var next = await Cmd(c, t, "select app.advance_recurring(@id)").P("id", id, NpgsqlDbType.Uuid).ExecuteScalarAsync();
-            return next is null or DBNull ? Results.NotFound() : Results.Ok(new { nextDue = next });
+            return Results.Ok(new { nextDue = next is DBNull ? null : next }); // null: nothing comes after it
         }));
 
         // ---------- products ----------
@@ -449,6 +449,8 @@ public static partial class InventoryEndpoints
                     .P("b", code, NpgsqlDbType.Text).RowsAsync();
                 var lookup = await Cmd(c, t, "select found, name, brand, category, quantity from app.barcode_cache where barcode = @b")
                     .P("b", code, NpgsqlDbType.Text).RowAsync();
+                // Visitors of the demo don't send the server out to ask others, and leave nothing behind in what everybody shares (docs/demo.md).
+                if (Demo.Minutes(config) is not null) return Results.Ok(new { products, lookup, pending = false });
                 if (lookup is null && first)
                 {
                     // Only the barcode leaves the server; nothing about the user.

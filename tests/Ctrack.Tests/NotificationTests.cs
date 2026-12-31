@@ -179,4 +179,28 @@ public sealed class NotificationTests
         await Q.Exec(api.Db.ConnectionString("super"), null, $"update app.users set status = 'disabled' where id = '{bor}'");
         Assert.Equal(0L, await Q.Scalar<long>(app, null, "select count(*) from app.push_people()"));
     }
+
+    [Fact]
+    public async Task Many_reminders_at_once_all_arrive()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var service = new Service();
+        await using var api = new ApiFactory(await TestDatabase.CreateAsync(), push: new PushWay(service));
+        var ana = await api.UserAsync("ana");
+        var a = Zone(api.As(ana));
+        using var phone = new Browser("https://fcm.googleapis.com/fcm/send/ana");
+        Assert.Equal(HttpStatusCode.NoContent, (await a.PostAsJsonAsync("/api/notifications/devices", phone.Body())).StatusCode);
+        await Q.Exec(api.Db.ConnectionString("super"), null, $"""
+            insert into app.events (owner_id, title, starts_on, starts_at, ends_on, interval_count, remind_minutes)
+            select '{ana}', 'e' || n, '2030-01-16', time '10:00' + make_interval(secs => n), '2030-01-16', 1, 60 from generate_series(1, 25) n
+            """);
+        var sender = api.Services.GetRequiredService<Notifications>();
+        var got = 0;
+        for (var minute = 1; minute <= 3; minute++)
+        {
+            await sender.SendDueAsync(CancellationToken.None, new(2030, 1, 16, 8, minute, 0, TimeSpan.Zero));
+            got += service.Take().Count;
+        }
+        Assert.Equal(25 + 1, got); // and the one message of the morning
+    }
 }
