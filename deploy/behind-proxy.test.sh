@@ -44,8 +44,9 @@ round() {
   got=$(code -b jar -H 'X-Ctrack-Csrf: 1' -H 'X-File-Name: big.pdf' -H 'Content-Type: application/octet-stream' --data-binary @big.pdf "https://$name/api/documents"); [ "$got" = 201 ] || fail "the document: $got"
 
   echo "== one person's wrong passwords are theirs, whatever they say"
-  for i in 1 2 3 4 5 6; do last=$(wrong 127.0.0.2); done
-  [ "$last" = 429 ] || fail "six wrong passwords from one address, and no pause: $last"
+  # Five are free, then each doubles the pause: after the ninth it is 16 seconds, enough for what follows.
+  counted=0; for _ in $(seq 1 60); do if [ "$(wrong 127.0.0.2)" = 429 ]; then sleep 1; else counted=$((counted + 1)); [ "$counted" -lt 9 ] || break; fi; done
+  [ "$counted" = 9 ] && [ "$(wrong 127.0.0.2)" = 429 ] || fail "no pause after $counted wrong passwords from one address"
   for fake in 203.0.113.7 "192.168.1.9, 203.0.113.8" 127.0.0.3; do [ "$(wrong 127.0.0.2 "$fake")" = 429 ] || fail "a made-up address ends the pause: $fake"; done
   [ "$(wrong 127.0.0.3)" != 429 ] || fail "somebody else has to wait too: the visitors' addresses are lost"
 
