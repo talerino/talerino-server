@@ -21,12 +21,12 @@ GitHub › Actions › Run workflow:
 | What | Workflow | Then |
 |---|---|---|
 | Server, to try out | `release` | approve `production`: our own server runs it, then it is a pre-release, `next` |
-| Server, for everybody | `stable`, with the build number | nothing: people update when they want |
+| Server, for everybody | `publish`, with the build number | nothing: people update when they want |
 | Agent - OCR | `agent`, tick *Publish it* | download it from Releases |
 | Agent - Backup | `backup-agent`, tick *Publish it* | download it from Releases |
 | Agent - Bank | `release` in `talerino-plugin-bank` | download it from there |
 
-**A server is a pre-release first.** `release` builds it, puts it on our own server, and publishes it: images `<build>` and `next`, and a pre-release on GitHub with `docker-compose.yml`, `env.example` and checksums. Nobody gets it by itself. After some good days `stable` gives the very same build to everybody: `latest` at ghcr.io and Docker Hub, and the latest release on GitHub, all in one run. It refuses a build that isn't published, isn't public, or is older than what people have.
+**A server is a pre-release first.** `release` builds it, puts it on our own server, and publishes it: images `<build>` and `next`, and a pre-release on GitHub with `docker-compose.yml`, `env.example` and checksums. Nobody gets it by itself. After some good days `publish` gives the very same build to everybody: `latest` at ghcr.io and Docker Hub, and the latest release on GitHub, all in one run. It refuses a build that isn't published, isn't public, or is older than what people have.
 
 The stack file of a release names its build (`deploy/stack-file.sh`), so whoever downloads it gets the images that fit. `latest` on GitHub is always the server, never an agent.
 

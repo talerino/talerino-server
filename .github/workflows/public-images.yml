@@ -4,7 +4,7 @@ name: public-images
 # only the website can change that, so a release can work for our own server and for nobody else. It fails then, and GitHub sends a mail.
 on:
   workflow_run:
-    workflows: [release, stable]
+    workflows: [release, publish]
     types: [completed]
   schedule:
     - cron: "41 5 * * 2"

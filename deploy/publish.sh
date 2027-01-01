@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The release's page on GitHub (docs/versions.md). Used by release.yml and stable.yml; needs gh with GH_TOKEN.
+# The release's page on GitHub (docs/versions.md). Used by release.yml and publish.yml; needs gh with GH_TOKEN.
 #   publish.sh next <build>     a pre-release with the two files of an installation
 #   publish.sh check <build>    stops unless it is a pre-release, newer than what everybody has
 #   publish.sh stable <build>   the same release becomes the one that everybody gets

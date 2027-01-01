@@ -2,8 +2,8 @@ name: release
 
 # Builds images to GitHub Container Registry and deploys to the server.
 # Run it by hand (Actions > release > Run workflow) or by pushing a tag like v0.1.0.
-# People see the result as a pre-release, "next": nobody gets it by itself. When it has proven itself, "stable" makes the same build the one
-# that everybody gets (stable.yml). docs/versions.md
+# People see the result as a pre-release, "next": nobody gets it by itself. When it has proven itself, "publish" makes the same build the one
+# that everybody gets (publish.yml). docs/versions.md
 # Each release gets the next build number, like server-105 (docs/versions.md).
 # With a version: goes back (or forward) to that release. Nothing is built but the web app of builds up to 119; its images are there already, and the
 # stack files come from that version too, so they fit its images. docs/operations.md, Rollback.
@@ -256,8 +256,8 @@ jobs:
           # The app has only just been started: it gets a minute and a half to answer.
           curl -fsS --retry 30 --retry-all-errors --retry-delay 3 --retry-max-time 90 "https://$DOMAIN/health"
 
-  # After our own server runs it: for others to try out. The same files that "stable" shows to everybody later.
-  publish:
+  # After our own server runs it: for others to try out. The same files that "publish" shows to everybody later.
+  pre-release:
     needs: [number, setup, deploy]
     # Said in full: "web" is skipped in an ordinary release, and a plain condition is then false for everything after it.
     if: ${{ !cancelled() && !inputs.version && needs.setup.result == 'success' && needs.deploy.result == 'success' }}

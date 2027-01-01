@@ -262,7 +262,7 @@ jobs:
           TAG="ocr-agent-$BUILD"   # made by the first job
           LLAMA=$(jq -r .llamaCpp.release agent/bundle.json)
           # To try out: GitHub marks it and keeps the last full one as the latest.
-          PRE=(--latest=false); [ "$TO_TRY" != true ] || PRE+=(--prerelease)   # "latest" is always the server (stable.yml)
+          PRE=(--latest=false); [ "$TO_TRY" != true ] || PRE+=(--prerelease)   # "latest" is always the server (publish.yml)
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "${PRE[@]}" --verify-tag --title "Talerino Agent - OCR, build $BUILD" \
             --notes "Local receipt reader for Talerino, with a desktop app. Bundles llama.cpp $LLAMA and Qwen3-VL-2B-Instruct. Setup: docs/receipt-agent.md."
           gh release upload "$TAG" bundles/* --clobber
