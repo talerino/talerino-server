@@ -33,6 +33,11 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
+# age encrypts the backups. Ubuntu's is built with a Go of 2024, for which every scanner lists a hundred holes; this one with today's.
+FROM --platform=$BUILDPLATFORM golang:1 AS age
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go install -trimpath -ldflags=-s filippo.io/age/cmd/age@v1.4.0 && find /go/bin -name age -type f -exec install -m 755 {} /age \;
+
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_gcServer=0
@@ -40,12 +45,13 @@ LABEL org.opencontainers.image.source="https://github.com/talerino/talerino-serv
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.title="Talerino" \
       org.opencontainers.image.description="Household management on your own server"
-# For the backup: PostgreSQL's own client in the server's version, and age.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common age \
+# For the backup: PostgreSQL's own client in the server's version.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates postgresql-common \
       && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y --no-install-recommends postgresql-client-17 \
       && rm -rf /var/lib/apt/lists/*
 # Writable folders (Docker volumes are mounted here): keys that protect cookies, encrypted backups, encrypted documents, copies from before updates.
 RUN mkdir -p /data/keys /data/backups /data/files /data/updates && chown "$APP_UID" /data/keys /data/backups /data/files /data/updates
+COPY --from=age /age /usr/local/bin/age
 COPY --chmod=755 deploy/talerino.sh /usr/local/bin/talerino
 COPY --from=build /out /app
 COPY --from=pages /web/dist /app/web
