@@ -525,7 +525,8 @@ test("defaults are filled in and formats change", async ({ page }) => {
   await expect(page.getByLabel("Default currency")).toHaveValue("System default (EUR)");
   await page.getByLabel("Default currency").click();
   await page.getByRole("option", { name: /^USD/ }).click();
-  await page.getByLabel("Regional format").selectOption("de-DE");
+  await page.getByRole("combobox", { name: "Regional format" }).click();
+  await page.getByRole("option", { name: "German", exact: true }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("The settings have been saved.")).toBeVisible();
   await shot(page, "defaults");
