@@ -371,12 +371,37 @@ public class LedgerIntegrityTests
         // Then only the last days, and a corrected one replaces the old one.
         far.Answer = _ => $"[{Row(day, "AED", "3.95")}]";
         Assert.Equal(1, await loader.RunOnceAsync(default));
-        Assert.Contains($"from={today.AddDays(-7):yyyy-MM-dd}", far.Asked[^1]);
+        Assert.Contains($"from={today.AddDays(-7):yyyy-MM-dd}", far.Asked[6]);
         foreach (var broken in new[] { "[]", "<html>", "{}" })
         {
             far.Answer = _ => broken;
             await Assert.ThrowsAnyAsync<Exception>(() => loader.RunOnceAsync(default));
         }
+    }
+
+    private sealed class On(int year, int month, int day) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(year, month, day, 5, 0, 0, TimeSpan.Zero);
+    }
+
+    /// <summary>Banks are closed on 1 January, so the new year has no rates yet. That is no fault, and those of December still come.</summary>
+    [Fact]
+    public async Task On_new_years_day_the_rates_of_december_still_come()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        var super = db.ConnectionString("super");
+        await using var worker = NpgsqlDataSource.Create(db.ConnectionString("ctrack_worker"));
+        await Q.Exec(super, null, "insert into app.exchange_rates (currency, on_date, per_euro) values ('USD', '2025-12-31', 1.07)");
+        var far = new FakeFrankfurter { Answer = url => url.Contains("from=2026", StringComparison.Ordinal) ? "[]" : $$"""[{"date":"{{url[(url.IndexOf("to=", StringComparison.Ordinal) + 3)..][..10]}}","base":"EUR","quote":"AED","rate":4.1}]""" };
+        MoreRates Loader(TimeProvider clock) => new(worker, new HttpClient(far), "https://rates.example/", NullLogger<MoreRates>.Instance, clock);
+        // A new server on that day, and then the next look.
+        Assert.Equal(5, await Loader(new On(2026, 1, 1)).RunOnceAsync(default));
+        Assert.Equal(0, await Loader(new On(2026, 1, 1)).RunOnceAsync(default));
+        // Nothing at all is a fault, and so is a whole year without any.
+        far.Answer = _ => "[]";
+        await Assert.ThrowsAsync<InvalidDataException>(() => Loader(new On(2026, 1, 1)).RunOnceAsync(default));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Loader(new On(2026, 12, 1)).RunOnceAsync(default));
     }
 
     [Fact]

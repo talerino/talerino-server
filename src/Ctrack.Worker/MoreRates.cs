@@ -12,7 +12,7 @@ namespace Ctrack.Worker;
 /// central banks (https://frankfurter.dev, open source). The bank's own rates always come first (<see cref="ExchangeRates"/>). Every
 /// currency is asked for, so nothing says which ones are used here. What was loaded once stays: only the last days are asked for again.
 /// </summary>
-public sealed class MoreRates(NpgsqlDataSource data, HttpClient http, string address, ILogger<MoreRates> log) : BackgroundService
+public sealed class MoreRates(NpgsqlDataSource data, HttpClient http, string address, ILogger<MoreRates> log, TimeProvider? clock = null) : BackgroundService
 {
     public const string Usual = "https://api.frankfurter.dev";
     private const int MaxBytes = 60 << 20, Years = 5;
@@ -26,16 +26,21 @@ public sealed class MoreRates(NpgsqlDataSource data, HttpClient http, string add
         await using (var any = data.CreateCommand("select exists (select 1 from app.exchange_rates where source = 'ecb')"))
             if (await any.ExecuteScalarAsync(stop) is not true) return null;
         await using var newest = data.CreateCommand("select max(on_date) from app.exchange_rates where source = 'frankfurter'");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime((clock ?? TimeProvider.System).GetUtcNow().UtcDateTime);
         var from = await newest.ExecuteScalarAsync(stop) is DateOnly last ? last.AddDays(-7) : new DateOnly(today.Year - Years, 1, 1);
-        var saved = 0;
+        var (saved, seen) = (0, 0);
         // A year at a time, the oldest first: what was loaded counts, also when the rest fails.
         while (from <= today)
         {
             var to = new DateOnly(from.Year, 12, 31) is var end && end < today ? end : today;
-            saved += await SaveAsync(await LoadAsync(from, to, stop), today, stop);
+            var rows = await LoadAsync(from, to, stop);
+            // The first days of January have a request of their own, and banks may not have published anything yet.
+            if (rows.Length == 0 && to.DayNumber - from.DayNumber > 31) throw new InvalidDataException("No rates in the answer");
+            seen += rows.Length;
+            if (rows.Length > 0) saved += await SaveAsync(rows, today, stop);
             from = to.AddDays(1);
         }
+        if (seen == 0) throw new InvalidDataException("No rates in the answer");
         return saved;
     }
 
@@ -49,8 +54,7 @@ public sealed class MoreRates(NpgsqlDataSource data, HttpClient http, string add
         await response.Content.LoadIntoBufferAsync(MaxBytes, limit.Token);
         var rows = await response.Content.ReadFromJsonAsync<Row[]>(limit.Token) ?? [];
         // It has metals and other things too, which are no currencies here.
-        var good = rows.Where(r => r is { Base: "EUR", Quote.Length: 3, Rate: > 0 } && r.On >= from && r.On <= to).ToArray();
-        return good.Length > 0 ? good : throw new InvalidDataException("No rates in the answer");
+        return [.. rows.Where(r => r is { Base: "EUR", Quote.Length: 3, Rate: > 0 } && r.On >= from && r.On <= to)];
     }
 
     private async Task<int> SaveAsync(Row[] rows, DateOnly today, CancellationToken stop)
