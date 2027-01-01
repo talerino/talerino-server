@@ -66,7 +66,7 @@ location / {
 ## Afterwards
 
 - **Admin console:** only at `http://localhost:8081` on that computer or at `ADMIN_BIND`. Port 8443 isn't used. Don't put the console behind the proxy.
-- **Updating:** as in easy-install.md. Don't use `install.sh` with this file; it starts Talerino's own web server settings.
+- **Updating:** as in easy-install.md. After fetching `behind-proxy.yml` itself again: `docker compose up -d --force-recreate caddy`. Don't use `install.sh` with this file; it starts Talerino's own web server settings.
 - **Back to without it:** take the lines of step 2 out of `.env`, except for the name, free the ports 80, 443 and 8443, and `docker compose up -d`.
 
 | What you see | Why |

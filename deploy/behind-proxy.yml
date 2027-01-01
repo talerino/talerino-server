@@ -7,6 +7,9 @@ services:
     command: [caddy, run, --config, /etc/caddy-proxy/Caddyfile, --adapter, caddyfile]
     ports: !override
       - "${PROXY_LISTEN:-127.0.0.1:8088}:80"
+    environment:   # here and not in the text below: Docker makes the container anew when one of these changes, not when the text does
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:?the name that people open}
+      PROXY_ADDRESS: ${PROXY_ADDRESS:?where the proxy is, see docs/behind-proxy.md}
     configs:
       - { source: behind-proxy, target: /etc/caddy-proxy/Caddyfile }
     networks:
@@ -23,9 +26,9 @@ configs:
       {
         auto_https off
       }
-      http://${CTRACK_DOMAIN:?the name that people open} {
+      http://{$$CTRACK_DOMAIN} {
         # Whoever could get here past the proxy could say they come from anywhere, and passwords are limited by where somebody comes from.
-        @stranger not remote_ip ${PROXY_ADDRESS:?where the proxy is, see docs/behind-proxy.md}
+        @stranger not remote_ip {$$PROXY_ADDRESS}
         abort @stranger
         encode zstd gzip
         header {
@@ -39,7 +42,7 @@ configs:
         }
       }
       http:// {
-        @stranger not remote_ip ${PROXY_ADDRESS}
+        @stranger not remote_ip {$$PROXY_ADDRESS}
         abort @stranger
-        respond "The proxy has to pass on the name that people open (the header Host). Talerino expects ${CTRACK_DOMAIN}." 421
+        respond "The proxy has to pass on the name that people open (the header Host). Talerino expects {$$CTRACK_DOMAIN}." 421
       }
