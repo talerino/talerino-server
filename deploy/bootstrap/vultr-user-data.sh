@@ -340,7 +340,7 @@ fi
 
 title "5. Backups"
 if ask "Set up encrypted offsite backups now?"; then
-  read -r -p "age public key (age1..., from age-keygen on YOUR computer, never the private key): " v
+  read -r -p "age public key (age1..., 62 characters, from \"age-keygen -pq=false\" on YOUR computer, never the private key): " v
   setenv BACKUP_AGE_RECIPIENT "$v"
   read -r -p "S3 endpoint (e.g. fra1.vultrobjects.com): " ep
   read -r -p "Bucket name (e.g. ctrack-backups): " bucket

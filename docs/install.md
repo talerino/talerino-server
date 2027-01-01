@@ -261,7 +261,7 @@ Choose a password of at least 14 characters (with a digit), add the shown secret
 
 ## 11. Backups
 
-1. **your computer:** `age-keygen -o ctrack-backup-key.txt`. Store this file offline (password manager attachment, USB stick); it is the only way to read backups. Copy the printed public key (`age1…`) into `BACKUP_AGE_RECIPIENT` in the server's `.env`.
+1. **your computer:** `age-keygen -pq=false -o ctrack-backup-key.txt` (a version that doesn't know `-pq` is older: leave it out). Store this file offline (password manager attachment, USB stick); it is the only way to read backups. Copy the printed public key (`age1…`) into `BACKUP_AGE_RECIPIENT` in the server's `.env`.
 2. Offsite storage: Vultr **Object Storage** (or Backblaze B2), a bucket `ctrack-backups`, and an access key limited to that bucket. **server:** `rclone config` › new remote `offsite`, type *s3*, provider *Other* (Vultr) with its endpoint, e.g. `fra1.vultrobjects.com`. Set `BACKUP_RCLONE_REMOTE=offsite:ctrack-backups/ctrack` in `.env`.
 3. The next release adds the nightly run to the crontab by itself once both settings are there. To have it at once, **server:** `crontab -e` and add (optionally with a healthchecks.io ping, operations.md):
    ```

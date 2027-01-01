@@ -167,7 +167,7 @@ public sealed partial class AdminData(NpgsqlDataSource data)
         await using var cmd = data.CreateCommand("select coalesce(error, case when missing_files > 0 then 'files' end) from app.system_backups where finished_at is not null order by finished_at desc limit 1");
         return await cmd.ExecuteScalarAsync() switch
         {
-            "key" => "BACKUP_AGE_RECIPIENT on the server is not a valid recovery key (age1…).",
+            "key" => "BACKUP_AGE_RECIPIENT on the server is not a recovery key that can be used (age1…, 62 characters). If yours starts with age1pq, make another one: age-keygen -pq=false -o key.txt",
             "files" => "The latest backup is missing documents because their files are not on the server's disk, or were stored with another CTRACK_FILES_KEY than the one in .env (docs/operations.md).",
             "space" => "The server does not have enough free disk space to create a backup.",
             string => "The server could not create the backup; see `docker compose logs backup`.",

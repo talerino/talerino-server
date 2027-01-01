@@ -75,7 +75,7 @@ If it doesn't start: `docker compose logs prepare postgres migrator api`. "There
 
 Do this before you enter anything you would miss.
 
-1. On your own computer, not on the server, install [age](https://github.com/FiloSottile/age/releases) and make a recovery key: `age-keygen -o talerino-key.txt`. Keep the file in your password manager. Without it no backup can be opened, by anyone.
+1. On your own computer, not on the server, install [age](https://github.com/FiloSottile/age/releases) and make a recovery key: `age-keygen -pq=false -o talerino-key.txt`. (Without `-pq=false`, age 1.4 and newer make a longer kind, `age1pq…`, which Talerino can't use yet. A version that doesn't know `-pq` is older: leave it out.) Keep the file in your password manager. Without it no backup can be opened, by anyone.
 2. Put the public key it prints (`age1…`) into `.env` as `BACKUP_AGE_RECIPIENT=age1…`, then `docker compose up -d`.
 3. In the admin console open **Backups**, get a pairing code, and pair the backup program on a computer that isn't the server. Set the folder and the schedule there. It fetches encrypted copies by itself from then on (backups.md).
 4. Prove once that a copy can be restored, and again every three months: `restore-check.sh` opens it in a throw-away database and says GOOD or what is wrong (operations.md, Restore test). A copy that was never tried isn't a backup yet.

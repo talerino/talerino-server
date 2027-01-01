@@ -259,7 +259,8 @@ jobs:
   # After our own server runs it: for others to try out. The same files that "stable" shows to everybody later.
   publish:
     needs: [number, setup, deploy]
-    if: ${{ !inputs.version }}
+    # Said in full: "web" is skipped in an ordinary release, and a plain condition is then false for everything after it.
+    if: ${{ !cancelled() && !inputs.version && needs.setup.result == 'success' && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: write }
@@ -274,7 +275,7 @@ jobs:
   # The same image under the name people look for. ghcr.io stays the place that the stack file uses.
   docker-hub:
     needs: [number, deploy]
-    if: ${{ !inputs.version }}
+    if: ${{ !cancelled() && !inputs.version && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read }
