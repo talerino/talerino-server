@@ -2,7 +2,7 @@
 Summary: Talerino on any computer with Docker: two files, one command. Which address to choose, updating, backups, moving, removing. For a public server with hardening and automatic releases there is install.md.
 Code: deploy/docker-compose.yml, deploy/.env.example, src/Ctrack.Migrator/Prepare.cs, deploy/two-files.test.sh, deploy/install.sh, deploy/install.test.sh, deploy/update.test.sh, deploy/make-setup.sh, deploy/setup.Dockerfile
 Related: install.md (a server on the internet, step by step), deployment.md ("Passwords and keys"), operations.md, admin.md, backups.md, tls-and-dns.md
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 **You need:** a computer that stays on, with 64-bit Linux, 1 GB of free memory, and [Docker](https://docs.docker.com/engine/install/) with Compose. Ports 80, 443 and 8443 must be free. Intel and AMD processors work, and ARM: a Raspberry Pi with the 64-bit system (4 GB of memory are comfortable, and an SSD lasts longer than an SD card), or a NAS with Docker. The receipt agent still needs an Intel or AMD computer; it can be another one.
 
@@ -50,7 +50,7 @@ Everything else `.env` can say is in [.env.example](../deploy/.env.example). Non
 
 With a certificate that browsers don't know, Talerino can't be installed on a phone like an app. For everyday use choose a name of your own. If the computer is reachable from the internet, read server-hardening.md first.
 
-Another web server or a reverse proxy on ports 80 and 443 can't be used in front of it yet.
+A reverse proxy has these ports already? See behind-proxy.md.
 
 ## Afterwards
 

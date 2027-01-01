@@ -14,6 +14,7 @@ Read the topic files a task touches. When in doubt, read more; correctness beats
 | File | Summary | Read it when… | Main code |
 |---|---|---|---|
 | [easy-install.md](easy-install.md) | Two files for any computer with Docker: addresses, updating, removing | Installing at home; changing the stack file, the installer or what is made at the first start | `deploy/docker-compose.yml`, `src/Ctrack.Migrator/Prepare.cs`, `deploy/install.sh` |
+| [behind-proxy.md](behind-proxy.md) | Talerino behind Nginx, Nginx Proxy Manager, Traefik or a NAS | Another reverse proxy has ports 80 and 443; changing how visitors' addresses arrive | `deploy/behind-proxy.yml` |
 | [demo.md](demo.md) | A server for visitors: an account with sample data for each, deleted after two hours | The demo, the sample data | `src/Ctrack.Api/DemoEndpoints.cs`, `Data/sample.sql` |
 | [install.md](install.md) | Step-by-step installation on a Vultr VM: accounts, server, DNS, hardening, VPN, sign-in, deploys, certificate, first admin, backups, security checks | Setting up or rebuilding a server | `deploy/`, `.github/workflows/release.yml` |
 | [tls-and-dns.md](tls-and-dns.md) | Let's Encrypt certificates through Caddy, DNS and CAA records, staging CA, rate limits, certificate troubleshooting | Anything about HTTPS, certificates, DNS or the domain | `deploy/Caddyfile` |

@@ -1,0 +1,48 @@
+# Talerino behind a reverse proxy that you run already (Nginx, Nginx Proxy Manager, Traefik, a NAS). Goes beside docker-compose.yml.
+# How to use it, and what the proxy has to send: docs/behind-proxy.md. Needs Docker Compose 2.24.4 or newer.
+#
+# The proxy has the certificate. Talerino takes no port of the computer but PROXY_LISTEN, and answers nobody but PROXY_ADDRESS.
+services:
+  caddy:
+    command: [caddy, run, --config, /etc/caddy-proxy/Caddyfile, --adapter, caddyfile]
+    ports: !override
+      - "${PROXY_LISTEN:-127.0.0.1:8088}:80"
+    environment:   # here and not in the text below: Docker makes the container anew when one of these changes, not when the text does
+      CTRACK_DOMAIN: ${CTRACK_DOMAIN:?the name that people open}
+      PROXY_ADDRESS: ${PROXY_ADDRESS:?where the proxy is, see docs/behind-proxy.md}
+    configs:
+      - { source: behind-proxy, target: /etc/caddy-proxy/Caddyfile }
+    networks:
+      proxy:
+        aliases: [talerino]   # http://talerino for a proxy that is a container in the same network
+
+networks:
+  proxy:
+    name: talerino-proxy
+
+configs:
+  behind-proxy:
+    content: |
+      {
+        auto_https off
+      }
+      http://{$$CTRACK_DOMAIN} {
+        # Whoever could get here past the proxy could say they come from anywhere, and passwords are limited by where somebody comes from.
+        @stranger not remote_ip {$$PROXY_ADDRESS}
+        abort @stranger
+        encode zstd gzip
+        header {
+          Strict-Transport-Security "max-age=31536000; includeSubDomains"
+          -Server
+        }
+        reverse_proxy api:8080 {
+          # As the proxy wrote it. The server takes the last address, the one that the proxy added; what a visitor made up stands before it.
+          header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+          header_up X-Forwarded-Proto https
+        }
+      }
+      http:// {
+        @stranger not remote_ip {$$PROXY_ADDRESS}
+        abort @stranger
+        respond "The proxy has to pass on the name that people open (the header Host). Talerino expects {$$CTRACK_DOMAIN}." 421
+      }
