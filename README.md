@@ -4,7 +4,7 @@
 
 # Talerino
 
-**The household's money, things and plans in one place, on your own server.**
+**Your household at a glance: money, belongings, plans and papers in one place, on your own server.**
 
 [![CI](https://github.com/talerino/talerino-server/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/talerino/talerino-server/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-007a3d)](LICENSE)
