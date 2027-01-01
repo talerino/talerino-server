@@ -4,7 +4,7 @@
 # Usage: on-a-clean-computer.sh "<images>" <test.sh>...     The images are taken along from this computer. Needs docker.
 set -euo pipefail
 images=$1; shift; cd "$(dirname "$0")"
-box=$(docker run -d --privileged -e DOCKER_TLS_CERTDIR= -v "$PWD:/deploy:ro" docker:29-dind)
+box=$(docker run -d --privileged -e DOCKER_TLS_CERTDIR= -v "$PWD:/deploy:ro" -v "$PWD/../docs:/docs:ro" docker:29-dind)
 trap 'docker rm -fv "$box" > /dev/null' EXIT
 for _ in $(seq 1 60); do docker exec "$box" docker info > /dev/null 2>&1 && break; sleep 1; done
 docker exec "$box" docker info > /dev/null || { docker logs --tail 30 "$box"; exit 1; }
