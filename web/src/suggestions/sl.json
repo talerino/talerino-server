@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Stanovanje": "Najemnina, Stanovanjski kredit, Elektrika, Ogrevanje, Voda in odpadki, Internet in telefon, Zavarovanje doma, Popravila",
+  "Gospodinjstvo": "Živila, Gospodinjske potrebščine, Pohištvo in aparati",
+  "Prevoz": "Gorivo, Zavarovanje in registracija avta, Servis avta, Parkirnina in cestnina, Javni prevoz",
+  "Zdravje": "Lekarna, Zdravnik in zobozdravnik, Zdravstveno zavarovanje",
+  "Osebno": "Oblačila in obutev, Frizer in nega, Darila, Izobraževanje",
+  "Prosti čas": "Restavracije, Šport, Kultura in prireditve, Počitnice, Hobiji, Naročnine",
+  "Družina": "Vrtec in šola, Hišni ljubljenčki",
+  "Finance": "Bančni stroški, Davki in dajatve, Obresti kreditov"
+ },
+ "income": {
+  "Prihodki": "Plača, Regres, Vračila, Obresti in dividende, Drugi prihodki"
+ },
+ "food": {
+  "Hladilnik in zamrzovalnik": "Mleko, Maslo, Jajca, Jogurt, Sir, Šunka, Zamrznjena zelenjava",
+  "Shramba": "Kruh, Moka, Sladkor, Sol, Riž, Testenine, Olje, Kava, Čaj, Paradižnikova omaka, Tuna v konzervi",
+  "Sadje in zelenjava": "Krompir, Čebula, Jabolka, Banane"
+ },
+ "supplies": {
+  "Kopalnica": "Toaletni papir, Zobna pasta, Šampon, Milo",
+  "Čiščenje": "Pralni prašek, Detergent za posodo, Tablete za pomivalni stroj, Vreče za smeti, Papirnate brisače"
+ },
+ "locationTypes": {
+  "Živila": "Hladilnik, Zamrzovalnik, Shramba, Kuhinjska omara",
+  "Ostali prostori": "Kopalnica, Garderoba, Klet, Podstrešje, Garaža, Vrtna lopa, Pisarna"
+ }
+}

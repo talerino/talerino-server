@@ -4,8 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace Ctrack.Plugins;
 
-/// <summary>One text in every language of the app.</summary>
-public sealed record Words(string En, string Sl);
+/// <summary>One text in several languages, by their code: {"en": "Bank", "sl": "Banka"}. English is always there and stands in for a language that is missing.</summary>
+public sealed class Words : Dictionary<string, string>
+{
+    [JsonIgnore] public string En => this["en"];
+}
 
 /// <param name="Why">What would happen if somebody else got at it. The admin reads this before installing.</param>
 public sealed record OwnStorage(Words Why);
@@ -47,8 +50,8 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
     {
         if (Contract != CurrentContract) return $"contract is {Contract}, not {CurrentContract}";
         if (Id is null || !Regex.IsMatch(Id, "^[a-z][a-z0-9]{1,29}$")) return "id: 2 to 30 small letters and digits";
-        if (Bad(Name, 40)) return "name: in every language, up to 40 characters";
-        if (Bad(About, 300)) return "about: in every language, up to 300 characters";
+        if (Bad(Name, 40)) return "name: in English and other languages, up to 40 characters";
+        if (Bad(About, 300)) return "about: in English and other languages, up to 300 characters";
         if (RunsOn is not { Length: 1 or 2 } || RunsOn.Distinct().Count() != RunsOn.Length || RunsOn.Any(r => r is not ("server" or "computer"))) return "runsOn: server, computer or both";
         if (May is null || May.Distinct().Count() != May.Length) return "may: a list without repeats";
         if (May.FirstOrDefault(m => !Rights.ContainsKey(m)) is { } unknown) return $"may: there is no right \"{unknown}\"";
@@ -58,11 +61,11 @@ public sealed record Plugin(int Contract, string Id, Words Name, Words About, st
             if (page.Id is null || !Regex.IsMatch(page.Id, "^[a-z][a-z0-9]{0,29}$") || Bad(page.Title, 30) || !Places.Contains(page.Place) || page.Kinds is not { Length: <= 10 } || page.Kinds.Any(k => k is null || k == Record.DateKind || !Check.Name.IsMatch(k)))
                 return $"page {page.Id}: id, title, place and kinds";
         if (May.Contains("add:entries") && Pages.Length == 0) return "a plugin that enters payments needs a page to bind them on";
-        if (Storage is not null && Bad(Storage.Why, 300)) return "storage: say why, in every language";
+        if (Storage is not null && Bad(Storage.Why, 300)) return "storage: say why, in English and other languages";
         return null;
     }
 
-    private static bool Bad(Words? w, int most) => w is null || new[] { w.En, w.Sl }.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > most);
+    private static bool Bad(Words? w, int most) => w is null || !w.ContainsKey("en") || w.Any(x => !Regex.IsMatch(x.Key, "^[a-z]{2}$") || string.IsNullOrWhiteSpace(x.Value) || x.Value.Length > most);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 

@@ -1,9 +1,11 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
+import { Choose } from "./Choose";
 import type { HomeChoice } from "./home";
 import { PanelForm } from "./panel";
-import { suggestions, type Language, type Suggestion, type SuggestionList } from "./suggestionLists";
-import { Field, ShareSelect, useDefaults } from "./ui";
+import { languages } from "./languages";
+import { suggested, useSuggestions, type Suggestion, type SuggestionList } from "./suggestionLists";
+import { Field, Loading, ShareSelect, useDefaults } from "./ui";
 import { language as spoken, t, tx } from "./t";
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
@@ -14,7 +16,7 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
 }) {
   const qc = useQueryClient();
   const defaults = useDefaults();
-  const [language, setLanguage] = useState<Language>(spoken() === "sl" ? "sl" : "en");
+  const [language, setLanguage] = useState(suggested.includes(spoken()) ? spoken() : "en");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [own, setOwn] = useState("");
   const [community, setCommunity] = useState(defaults.defaultCommunityId ?? "");
@@ -22,7 +24,8 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
   const [error, setError] = useState<unknown>(null);
 
   const missing = (name: string) => !existing.some((e) => same(e.name, name));
-  const offered = suggestions[language][what].filter((s) => missing(s.name));
+  const lists = useSuggestions(language, what);
+  const offered = (lists.data ?? []).filter((s) => missing(s.name));
   const groups = [...new Set(offered.map((s) => s.group))];
   const pasted = own.split("\n").map((l) => l.trim()).filter(Boolean)
     .filter((name, i, all) => missing(name) && all.findIndex((x) => same(x, name)) === i)
@@ -57,12 +60,12 @@ export function Suggestions({ what, existing, add, keys, onClose }: {
 
   return (
     <PanelForm title={t("Add several")} onClose={onClose} disabled={!todo.length || done !== null} submit={done !== null ? t("Adding {0} of {1}…", done, todo.length) : todo.length ? t("Add {0}", todo.length) : t("Select what to add")} error={error} onSubmit={() => void submit()}>
-      <div className="seg" role="group" aria-label={t("Language of the suggestions")}>
-        {([["en", "English"], ["sl", "Slovenščina"]] as const).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={language === id} onClick={() => { setLanguage(id); setChosen(new Set()); }}>{label}</button>
-        ))}
-      </div>
-      {offered.length > 0 ? (
+      <Field label={t("Language of the suggestions")}>
+        <Choose value={language} onChange={(e) => { setLanguage(e.target.value); setChosen(new Set()); }}>
+          {suggested.map((id) => <option key={id} value={id}>{languages[id] ?? id}</option>)}
+        </Choose>
+      </Field>
+      {lists.isPending ? <Loading /> : offered.length > 0 ? (
         <div className="suggest">
           <label className="check"><input type="checkbox" checked={picked.length === offered.length} onChange={(e) => toggle(offered.map((s) => s.name), e.target.checked)} /><b>{tx("All {0} suggestions", offered.length)}</b></label>
           {groups.map((group) => {

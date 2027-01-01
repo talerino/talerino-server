@@ -30,8 +30,7 @@ public static class DocumentReading
     private static readonly JsonSerializerOptions Camel = new(JsonSerializerDefaults.Web);
     private const int MaxTags = 5;
     // As the app itself offers them (web/src/pages/Documents.tsx).
-    private static readonly string[] UsualTypes = ["Contract", "Invoice", "Warranty", "Insurance", "Instructions", "Certificate", "Minutes"];
-    private static readonly string[] UsualTypesSl = ["Pogodba", "Račun", "Garancija", "Zavarovanje", "Navodila", "Potrdilo", "Zapisnik"];
+    public static readonly string[] UsualTypes = ["Contract", "Invoice", "Warranty", "Insurance", "Instructions", "Certificate", "Minutes"];
 
     public static void MapDocumentReadingEndpoints(this WebApplication app)
     {
@@ -99,7 +98,7 @@ public static class DocumentReading
                 next = (r.GetGuid(0), r.GetString(1));
             }
             var (tags, types, language) = await WordsAsync(data, id);
-            string[] usual = language switch { "sl" => UsualTypesSl, "en" => UsualTypes, _ => [] };
+            string[] usual = Texts.Known(language) == language ? [.. UsualTypes.Select(u => Texts.Say(language, u))] : [];
             return Results.Ok(new { versionId = next.Version, contentType = next.Type, tags, types = types.Union(usual, StringComparer.OrdinalIgnoreCase), language });
         });
 

@@ -4,13 +4,13 @@ import { app, language } from "./t";
 // The user guide: one text per chapter and language (guide/), the same that the website shows. Loaded when somebody opens it.
 export interface Chapter { id: string; title: string; text: string }
 
-const texts: Record<string, () => Promise<Record<string, string>>> = {
-  en: async () => (await import("./guide/en")).default,
-  sl: async () => (await import("./guide/sl")).default,
-};
+const texts = import.meta.glob<{ default: Record<string, string> }>("./guide/*/index.ts");
+const inLanguage = async (lang: string) => (await texts[`./guide/${lang}/index.ts`]?.())?.default ?? {};
 
 export async function loadGuide(): Promise<Chapter[]> {
-  const all = await (texts[language()] ?? texts.en)();
+  let all = await inLanguage(language());
+  // A chapter that isn't there in this language is shown in English.
+  if (chapters.some(({ id }) => !all[`./${id}.md`])) all = { ...await inLanguage("en"), ...all };
   return chapters.map(({ id }) => {
     const [, title, text] = /^# (.+)\n([^]*)$/.exec(all[`./${id}.md`].replaceAll("{app}", app()))!;
     return { id, title, text };

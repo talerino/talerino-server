@@ -91,7 +91,7 @@ public sealed class CalendarTests
     {
         var on = new DateOnly(2027, 1, 31);
         var row = new Dictionary<string, object?> { ["kind"] = "planned", ["id"] = Guid.Empty, ["on"] = on, ["title"] = "Rent\r\nATTENDEE:mailto:x@example.com " + string.Concat(Enumerable.Repeat("čšž😀", 30)), ["minor"] = null, ["currency"] = "EUR" };
-        var ics = CalendarEndpoints.Ics([row], true, false, new DateTime(2026, 12, 25, 10, 0, 0, DateTimeKind.Utc));
+        var ics = CalendarEndpoints.Ics([row], true, "en", new DateTime(2026, 12, 25, 10, 0, 0, DateTimeKind.Utc));
         var lines = ics.Split("\r\n");
         Assert.DoesNotContain(lines, l => l.StartsWith("ATTENDEE"));
         Assert.All(lines, l => Assert.True(Encoding.UTF8.GetByteCount(l) <= 75, l));

@@ -2,7 +2,7 @@
 Summary: Extras that not everybody needs, all built alike. A plugin is a description (`plugin.json`) and a container, or a program on the person's own computer, that is only asked. The admin installs it in the console, each person switches it on. Talerino works without any.
 Code: plugins/, src/Ctrack.Plugins/ (description, parts of a page, checks), src/Ctrack.PluginKit/, src/Ctrack.Api/PluginEndpoints.cs, src/Ctrack.Api/PluginPages.cs, src/Ctrack.Api/SourceEndpoints.cs, src/Ctrack.Core/PluginClient.cs, src/Ctrack.Worker/PluginSources.cs, db/migrations/0043_plugin_sources.sql, web/src/sources.tsx, db/migrations/0042_plugin_records.sql, web/src/pages/PluginPage.tsx, web/src/plugins.ts, src/Ctrack.Admin/Pages/Plugins.cshtml, db/migrations/0041_plugins.sql, deploy/start-stack.sh, deploy/plugins.test.sh, web/src/pages/Plugins.tsx
 Related: superpowers/specs/2026-12-25-plugins-design.md, decisions/0010-plugins.md, decisions/0012-plugins-outside.md, the plugins themselves: github.com/talerino/talerino-plugin-example, github.com/talerino/talerino-plugin-bank, admin.md, security-privacy.md
-Last updated: 2026-12-31
+Last updated: 2027-01-02
 
 ## State
 
@@ -16,7 +16,7 @@ Built: descriptions, installing and removing, switching on for oneself, pages dr
 |---|---|
 | `contract` | version of the interface, now 1 |
 | `id` | small letters and digits; also the name of the folder and of the service `plugin-<id>` |
-| `name`, `about` | in every language of the app |
+| `name`, `about` | in English and the other languages of the app; English stands in for one that is missing |
 | `runsOn` | `server`, `computer` (a person's own), or both |
 | `may` | rights from `Plugin.Rights`. The person agrees to them; a plugin that wants more after an update asks again |
 | `hosts` | whom it talks to outside. Empty: it has no way out |
@@ -39,7 +39,7 @@ Talerino asks `POST /v1/ask` with an `Ask`; the plugin gives back an `Answer` (`
 - **Something was pressed:** the answer says which records to keep and delete, a word about it, or a problem, which is shown where the person typed. Talerino saves, then asks for the page again.
 - **Sending the person elsewhere** (`Go`, to one of its hosts): `Ask.Address` is where they come back to. `code`, `state` and `error` behind it then arrive as the deed `back`, and are taken out of the address at once.
 - `Check` refuses whatever goes beyond the description: unknown parts and fields, links elsewhere, kinds of records no page names, sizes. Nothing of a refused answer is shown, saved or logged.
-- A plugin learns the day, the language, whether the person may change something, and the page's records. **Not who asks.** It keeps nothing between two questions, apart from storage of its own.
+- A plugin learns the day, the language (two letters; English for one it doesn't know), whether the person may change something, and the page's records. **Not who asks.** It keeps nothing between two questions, apart from storage of its own.
 - A part that is missing is added to `Page.cs`, `Check` and `PluginPage.tsx`, for all plugins.
 
 ## Its data

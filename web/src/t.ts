@@ -33,7 +33,11 @@ function find(key: string, values: readonly unknown[]): string {
 
 /** The English text in the chosen language. {0}, {1} stand for the values after it, {app} for the name of the app. */
 export function t(key: string, ...values: (string | number | null | undefined)[]): string {
-  return find(key, values).replace(/\{(app|\d+)\}/g, (_, i: string) => (i === "app" ? appName : String(values[Number(i)] ?? "")));
+  // A date can end in a full stop ("18. Feb."), and so can the sentence: one is enough.
+  return find(key, values).replace(/\{(app|\d+)\}(\.(?!\.))?/g, (_, i: string, stop = "") => {
+    const value = i === "app" ? appName : String(values[Number(i)] ?? "");
+    return value.endsWith(".") ? value : value + stop;
+  });
 }
 
 /** The same for texts with elements in them, such as a link in the middle of a sentence. */

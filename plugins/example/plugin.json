@@ -1,16 +1,21 @@
 {
   "contract": 1,
   "id": "example",
-  "name": { "en": "Example", "sl": "Primer" },
+  "name": { "en": "Example", "sl": "Primer", "de": "Beispiel", "it": "Esempio", "hr": "Primjer", "fr": "Exemple", "es": "Ejemplo" },
   "about": {
     "en": "A simple list of items with a date and a cost. It demonstrates the plugin functions and serves as a template for new plugins.",
-    "sl": "Preprost seznam postavk z datumom in stroškom. Prikazuje možnosti vtičnikov in je predloga za nove."
+    "sl": "Preprost seznam postavk z datumom in stroškom. Prikazuje možnosti vtičnikov in je predloga za nove.",
+    "de": "Eine einfache Liste von Einträgen mit Datum und Kosten. Sie zeigt die Funktionen von Plugins und dient als Vorlage für neue.",
+    "it": "Un semplice elenco di voci con data e costo. Mostra le funzioni dei plugin e serve da modello per quelli nuovi.",
+    "hr": "Jednostavan popis stavki s datumom i troškom. Prikazuje mogućnosti dodataka i služi kao predložak za nove.",
+    "fr": "Une simple liste d'éléments avec une date et un coût. Elle montre les fonctions des extensions et sert de modèle pour en créer.",
+    "es": "Una lista sencilla de elementos con fecha y coste. Muestra las funciones de los complementos y sirve de plantilla para crear otros."
   },
   "runsOn": ["server"],
   "may": ["add:dates"],
   "hosts": [],
   "pages": [
-    { "id": "main", "title": { "en": "Example", "sl": "Primer" }, "place": "settings", "kinds": ["thing"], "shared": true }
+    { "id": "main", "title": { "en": "Example", "sl": "Primer", "de": "Beispiel", "it": "Esempio", "hr": "Primjer", "fr": "Exemple", "es": "Ejemplo" }, "place": "settings", "kinds": ["thing"], "shared": true }
   ],
   "toTry": true
 }

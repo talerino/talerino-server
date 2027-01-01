@@ -8,4 +8,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Npgsql" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../web/src/lang/names.json" LogicalName="languages.json" />
+  </ItemGroup>
 </Project>

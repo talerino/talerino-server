@@ -8,7 +8,7 @@ import { PageHead } from "../panel";
 import { ErrorText, Loading, useAction, useCommunities, useDefaults } from "../ui";
 import { t } from "../t";
 
-const formats: [string, string][] = [["sl-SI", t("Slovenian")], ["de-DE", t("German")], ["hr-HR", t("Croatian")], ["it-IT", t("Italian")], ["en-GB", t("English (UK)")], ["en-US", t("English (US)")]];
+const formats: [string, string][] = [["sl-SI", t("Slovenian")], ["de-DE", t("German")], ["hr-HR", t("Croatian")], ["it-IT", t("Italian")], ["fr-FR", t("French")], ["es-ES", t("Spanish")], ["en-GB", t("English (UK)")], ["en-US", t("English (US)")]];
 
 const sample = (locale?: string) => {
   const number = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, useGrouping: "always" }).format(1234.5);

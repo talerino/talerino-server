@@ -2,7 +2,7 @@
 Summary: A server that shows Talerino to visitors. One click makes an account with sample data for each of them; it is deleted after a set time. How to run one, what visitors can't do, and the sample data.
 Code: src/Ctrack.Api/DemoEndpoints.cs, src/Ctrack.Api/Data/sample.sql, sample-second.sql, web/scripts/demo-load.mjs, db/migrations/0051_demo.sql, 0054_demo_household.sql, web/scripts/pictures.mjs, web/src/pages/Login.tsx, web/src/Shell.tsx
 Related: easy-install.md, security-privacy.md, auth.md
-Last updated: 2026-12-31
+Last updated: 2027-01-02
 
 ## Running one
 
@@ -44,7 +44,7 @@ Once a minute the API deletes accounts whose time is over, with `app.delete_my_a
 
 `app.demo_companion` makes Marco once for each visitor. He has no session and no way to sign in, and `demo_clear` deletes him together with the visitor; he doesn't count towards the 300.
 
-`{{English|Slovenian}}` becomes the language of the page. Dates count from today, and the amounts are the same each time, so pictures and videos can be made again. Names of shops are general words, never real ones. The roles on a real server may not make temporary tables; the test database has the same rights, so a script that needs more fails there.
+`{{English}}` becomes the language of the page (`Texts.Fill`; the translations are in `src/Ctrack.Api/Languages/`). Dates count from today, and the amounts are the same each time, so pictures and videos can be made again. Names of shops are general words, never real ones. The roles on a real server may not make temporary tables; the test database has the same rights, so a script that needs more fails there.
 
 ## Pictures for the documentation
 

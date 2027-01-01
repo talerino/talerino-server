@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Housing": "Rent, Mortgage, Electricity, Heating, Water and waste, Internet and phone, Home insurance, Repairs",
+  "Household": "Groceries, Household supplies, Furniture and appliances",
+  "Transport": "Fuel, Car insurance and registration, Car service, Parking and tolls, Public transport",
+  "Health": "Pharmacy, Doctor and dentist, Health insurance",
+  "Personal": "Clothes and shoes, Hairdresser and care, Gifts, Education",
+  "Free time": "Restaurants, Sport, Culture and events, Holidays, Hobbies, Subscriptions",
+  "Family": "Childcare and school, Pets",
+  "Finance": "Bank fees, Taxes and duties, Loan interest"
+ },
+ "income": {
+  "Income": "Salary, Holiday allowance, Refunds, Interest and dividends, Other income"
+ },
+ "food": {
+  "Fridge and freezer": "Milk, Butter, Eggs, Yoghurt, Cheese, Ham, Frozen vegetables",
+  "Pantry": "Bread, Flour, Sugar, Salt, Rice, Pasta, Oil, Coffee, Tea, Tomato sauce, Canned tuna",
+  "Fruit and vegetables": "Potatoes, Onions, Apples, Bananas"
+ },
+ "supplies": {
+  "Bathroom": "Toilet paper, Toothpaste, Shampoo, Soap",
+  "Cleaning": "Laundry detergent, Dish soap, Dishwasher tablets, Rubbish bags, Paper towels"
+ },
+ "locationTypes": {
+  "Food": "Fridge, Freezer, Pantry, Kitchen cupboard",
+  "Rest of the home": "Bathroom, Wardrobe, Basement, Attic, Garage, Garden shed, Office"
+ }
+}

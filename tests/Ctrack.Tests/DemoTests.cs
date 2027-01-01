@@ -125,6 +125,28 @@ public sealed class DemoTests
         Assert.True((await one.PostAsync("/api/logout", null)).IsSuccessStatusCode);
     }
 
+    /// <summary>The household is the same in every language: what belongs together is found by its name, and a text can have an apostrophe in it.</summary>
+    [Fact]
+    public async Task The_household_is_complete_in_every_language()
+    {
+        if (TestDatabase.SuperConnectionString is null) return;
+        var db = await TestDatabase.CreateAsync();
+        await using var server = new DemoServer(db);
+        var counts = new Dictionary<string, string>();
+        foreach (var language in Texts.Languages.Append("en"))
+        {
+            var who = server.Visitor();
+            var started = await who.PostAsJsonAsync("/auth/demo", new { language });
+            Assert.True(started.StatusCode == HttpStatusCode.NoContent, $"{language}: {await started.Content.ReadAsStringAsync()}");
+            var me = (await who.GetJsonAsync("/api/me")).GetProperty("id").GetGuid();
+            counts[language] = await Q.Scalar<string>(db.ConnectionString("ctrack_app"), me, """
+                select concat_ws(' ', (select count(*) from app.entries), (select count(*) from app.entry_details where category_id is not null), (select count(*) from app.categories), (select count(*) from app.items), (select count(*) from app.products),
+                  (select count(*) from app.document_links), (select count(*) from app.receipt_lines where product_id is not null), (select count(*) from app.receipt_scans), (select count(*) from app.payees))
+                """);
+        }
+        Assert.All(counts, c => Assert.Equal((c.Key, counts["en"]), (c.Key, c.Value)));
+    }
+
     /// <summary>0060: entries are found by the accounts one may see, asked for once, and must be the same as when each entry was asked about.</summary>
     [Fact]
     public async Task The_faster_check_shows_the_same_entries()

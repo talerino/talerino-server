@@ -22,11 +22,12 @@ public static class CalendarEndpoints
         ["payments"] = ["planned", "loan", "source"], ["events"] = ["event"], ["documents"] = ["document", "notice"], ["warranties"] = ["warranty"], ["food"] = ["food"], ["projects"] = ["project-start", "project-end"], ["plugins"] = ["plugin"],
     };
 
-    /// <summary>The words in front of a name. The feed is made here, so these few texts are not among the app's own.</summary>
-    private static readonly Dictionary<string, (string En, string Sl)> Words = new()
+    /// <summary>What stands in front of a name.</summary>
+    private static string Word(string kind, string language) => kind switch
     {
-        ["planned"] = ("Due", "Zapade"), ["loan"] = ("Instalment", "Obrok"), ["document"] = ("Ends", "Poteče"), ["notice"] = ("Notice deadline", "Rok za odpoved"),
-        ["warranty"] = ("Warranty ends", "Garancija poteče"), ["source"] = ("Approve access again", "Znova odobrite dostop"), ["food"] = ("Best before", "Uporabno do"), ["plugin"] = ("Date", "Datum"), ["project-start"] = ("Starts", "Začetek"), ["project-end"] = ("Finished by", "Zaključek do"),
+        "planned" => Texts.Say(language, "Due"), "loan" => Texts.Say(language, "Instalment"), "document" => Texts.Say(language, "Ends"), "notice" => Texts.Say(language, "Notice deadline"),
+        "warranty" => Texts.Say(language, "Warranty ends"), "source" => Texts.Say(language, "Approve access again"), "food" => Texts.Say(language, "Best before"),
+        "project-start" => Texts.Say(language, "Starts"), "project-end" => Texts.Say(language, "Finished by"), _ => Texts.Say(language, "Date"),
     };
 
     private static Task<IResult> Run(HttpContext ctx, Db db, Func<NpgsqlConnection, NpgsqlTransaction, Task<IResult>> work) =>
@@ -85,11 +86,12 @@ public static class CalendarEndpoints
             open.Parameters.AddWithValue("hash", SHA256.HashData(secret));
             Guid user;
             string[] kinds;
-            bool amounts, slovenian;
+            bool amounts;
+            string language;
             await using (var r = await open.ExecuteReaderAsync(ctx.RequestAborted))
             {
                 if (!await r.ReadAsync(ctx.RequestAborted)) return Results.NotFound();
-                (user, kinds, amounts, slovenian) = (r.GetGuid(0), r.GetFieldValue<string[]>(1), r.GetBoolean(2), r.GetString(3) == "sl");
+                (user, kinds, amounts, language) = (r.GetGuid(0), r.GetFieldValue<string[]>(1), r.GetBoolean(2), Texts.Known(r.GetString(3)));
             }
             var rows = await db.AsUserAsync(user, (c, t) => Cmd(c, t, """
                 select r_kind as kind, r_id as id, r_on as "on", r_title as title, r_minor as minor, r_currency as currency, r_at as at, r_until as until, r_ends_at as "endsAt", r_place as place
@@ -97,12 +99,12 @@ public static class CalendarEndpoints
                 """).P("kinds", kinds.SelectMany(k => Kinds[k]).ToArray(), NpgsqlDbType.Array | NpgsqlDbType.Text).RowsAsync());
             ctx.Response.Headers.CacheControl = "private, no-store";
             ctx.Response.Headers["X-Robots-Tag"] = "noindex";
-            return Results.Text(Ics(rows, amounts, slovenian, DateTime.UtcNow), "text/calendar", Encoding.UTF8);
+            return Results.Text(Ics(rows, amounts, language, DateTime.UtcNow), "text/calendar", Encoding.UTF8);
         }).AllowAnonymous();
     }
 
     /// <summary>Whole-day events that don't make anybody busy. Events of one's own have their time, as on the clock where the calendar is.</summary>
-    public static string Ics(IEnumerable<Dictionary<string, object?>> rows, bool amounts, bool slovenian, DateTime now)
+    public static string Ics(IEnumerable<Dictionary<string, object?>> rows, bool amounts, string language, DateTime now)
     {
         var s = new StringBuilder();
         void Line(string text) => s.Append(Fold(text)).Append("\r\n");
@@ -116,9 +118,9 @@ public static class CalendarEndpoints
         foreach (var e in rows)
         {
             var (kind, on) = ((string)e["kind"]!, (DateOnly)e["on"]!);
-            var word = kind == "event" ? "" : slovenian ? Words[kind].Sl : Words[kind].En;
+            var word = kind == "event" ? "" : Word(kind, language);
             var amount = amounts && e["minor"] is long minor
-                ? $", {(minor / 100m).ToString("N2", Numbers(slovenian))} {e["currency"]}" : "";
+                ? $", {(minor / 100m).ToString("N2", Texts.Numbers(language))} {e["currency"]}" : "";
             Line("BEGIN:VEVENT");
             Line($"UID:{kind}-{e["id"]}-{on:yyyyMMdd}@ctrack");
             Line($"DTSTAMP:{now:yyyyMMdd'T'HHmmss'Z'}");
@@ -144,11 +146,6 @@ public static class CalendarEndpoints
     }
 
     private static TimeOnly? Time(Dictionary<string, object?> e, string name) => e.GetValueOrDefault(name) switch { TimeOnly t => t, TimeSpan t => TimeOnly.FromTimeSpan(t), _ => null };
-
-    private static readonly NumberFormatInfo Slovenian = new() { NumberDecimalSeparator = ",", NumberGroupSeparator = "." };
-
-    /// <summary>1.234,50 or 1,234.50, without the system's own list of languages, which the container hasn't got.</summary>
-    internal static NumberFormatInfo Numbers(bool slovenian) => slovenian ? Slovenian : NumberFormatInfo.InvariantInfo;
 
     /// <summary>A name can't end its line and begin another property.</summary>
     private static string Escape(string text)

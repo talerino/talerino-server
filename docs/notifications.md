@@ -2,7 +2,7 @@
 Summary: Messages to a phone or computer, also when the app is closed (web push): before an event, and one summary in the morning of what is due. Made by the API as the person they are for, sealed so that the browser's maker can't read them.
 Code: db/migrations/0058_notifications.sql, src/Ctrack.Api/WebPush.cs, src/Ctrack.Api/Notifications.cs, web/public/sw.js, web/src/notify.ts, web/src/pages/Notifications.tsx
 Related: events.md, calendar.md, security-privacy.md
-Last updated: 2026-12-29
+Last updated: 2027-01-02
 
 ## What is sent
 
@@ -10,7 +10,7 @@ Last updated: 2026-12-29
 - **One summary a day**, from the chosen time on and for four hours, only if there is something: events today, and whole-day events whose reminder day it is; payments on the due date, one and seven days after; documents and notice periods 30, 7 and 0 days before; warranties 30 days before; food 2 and 0 days before. Each thing speaks up on a few days instead of every morning.
 - Dates come from `app.agenda` and `app.event_dates` (calendar.md), read with the person's own rights. What is shared is told to every member who has switched it on; everyone has their own settings.
 - Only counts, unless the person allows names and amounts: a message is shown on a locked screen.
-- English or Slovenian, in the time zone and language the app was last opened with (`push_settings`).
+- In the language (frontend.md, Languages) and time zone the app was last opened with (`push_settings`).
 
 ## How
 

@@ -2,7 +2,7 @@
 Summary: React single-page app in `web/` (Vite, TypeScript, TanStack Query), built to static files that the API gives out. Covers the overview, ledger, accounts and sharing, assets, consumables, shopping list, receipt scanning, communities, and settings (lists, agents for receipts and backups).
 Code: web/
 Related: design.md, auth.md, security-privacy.md, testing.md, decisions/0009-frontend-react.md
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 ## Running it
 
@@ -25,7 +25,7 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
 - `src/icons.tsx`: the logo (same drawing as `public/favicon.svg` and the admin layout) and the icon set (24 px grid, 1.75 px lines).
 - `src/AccountPicker.tsx`: one, several or all accounts (the ledger's `?account=` holds an id, ids with commas, or `all`). `src/popup.ts`: menus that close by themselves.
 - `src/scans.ts`: sending receipt photos, one after another. `src/bill.ts`: finds and reads a payment slip's QR code on the device (zxing-cpp as WebAssembly, loaded on first use, served from this server). `src/planned.ts`: due dates and totals.
-- `src/Suggestions.tsx` with `src/suggestionLists.ts`: ready-made list entries in English and Slovenian; keep both languages in step.
+- `src/Suggestions.tsx` with `src/suggestionLists.ts`: ready-made list entries, one file per language in `src/suggestions/`, loaded when the form opens.
 - `src/pages/Scan.tsx`: the live camera (`/scan`, whole screen): `src/paper.ts` finds the sheet several times a second on a small copy, the photo is taken when it lies still, cut out with a margin and sent as JPEG; a payment slip's QR code opens the bill at once. Straightening stays with the receipt agent.
 - Installable app: `public/manifest.webmanifest`, icons drawn from `favicon.svg`, and `public/sw.js`, which only takes files shared from other apps (`src/shared.ts` picks them up and empties the shelf). The service worker must never cache pages or API answers.
 - `src/Choose.tsx`: a drop-down written like a `<select>`; with more than eight options it becomes searchable. Use it for lists that grow. `src/Picker.tsx`: several of a few things (accounts, what the calendar shows). `src/FreeInput.tsx`: free text with suggestions; `src/ContactInput.tsx` is that for contacts.
@@ -55,9 +55,16 @@ For local work without Google or Entra, run the API with `ASPNETCORE_ENVIRONMENT
   - Slovenian: formal "vi", "skrbnik strežnika", "samodejno", "Vnesite", "Izberite", "Dejanja ni mogoče razveljaviti." Receipt is "blagajniški račun" wherever "račun" could be an account.
   - `scripts/texts.mjs` refuses the most common slips in the English texts.
 - Messages from the server stay English and are looked up in the same file (`told`); `src/lang/server.json` lists those that are translated. Stored words such as `owner` or `checking` go through `word` (`src/words.ts`).
-- `node scripts/texts.mjs` runs with every build and fails when a text is missing, unused or has other values than the English one.
+- **No text that a person sees stands in the code in two languages.** What the server itself says (notifications, the calendar for phones, the household of the demo) goes through `Texts.Say(language, "English text")` (`src/Ctrack.Api/Texts.cs`), with the same kind of files in `src/Ctrack.Api/Languages/`. What a plugin is called stands in its `plugin.json`; what it answers, in its own repository. Emails and the admin console are English.
+- `node scripts/texts.mjs` runs with every build. It fails when Slovenian lacks a text, and for every language when a text is unused or has other values than the English one. What another language lacks is shown in English and only mentioned, so that a change need not wait for all translations. `TextsTests` does the same for the server.
+- Names end in "(beta)" in `src/lang/names.json` until somebody who speaks the language from birth has read it all.
 - The language is chosen before the app is loaded (`src/languages.ts`), because some texts are read once: another language takes a fresh page. What counts: the server's, when the admin allows only that one; else the person's own (Settings > Defaults); else the server's default. Before signing in: `GET /auth/look` and what this browser showed last.
-- A new language: its file, its name in `src/languages.ts` and in the admin console's Settings page (`Settings.cshtml.cs`).
+- A new language:
+  1. `src/lang/<code>.json` and its name in `src/lang/names.json`, from which the admin console has it too;
+  2. `src/suggestions/<code>.json`, `src/Ctrack.Api/Languages/<code>.json` and its texts in `plugins/*/plugin.json` (`TextsTests` says what is missing);
+  3. the guide in `src/guide/<code>/`, with an `index.ts` like the others; a chapter that is missing is shown in English;
+  4. its format of dates and amounts in `src/pages/Defaults.tsx` and `Settings.cshtml.cs`, if it isn't there, and its English name in `DocumentModel.cs`, for the agent that reads documents.
+  A language that is written from right to left needs more than that: the layout isn't ready for it.
 
 ## Deploying
 
@@ -75,6 +82,6 @@ The built app is part of the server's image, and the API gives it out: files as 
 ## User guide
 
 - `web/src/guide/<language>/<chapter>.md`, one text for the app (`/help`) and the website (repository talerino/website, which takes the texts from here). `chapters.json` has the order, the pages each chapter belongs to (the question mark at the top opens it) and its address on the website.
-- `scripts/guide.mjs` runs with every build: every name in bold must be one that the app shows in that language, every language has the same parts, and every page of the menu has a chapter. So a button that gets another name stops the build until the guide says it too.
+- `scripts/guide.mjs` runs with every build: every name in bold must be one that the app shows in that language, every language has the same parts, and every page of the menu has a chapter. English and Slovenian must be right; for the others it only says what is different. So a button that gets another name stops the build until the guide says it too.
 - What a chapter is: what the page is for in a sentence, then the few things one does there. No list of all fields. `{app}` is the name of the app.
 - **A change that somebody would notice changes the guide in the same pull request.**

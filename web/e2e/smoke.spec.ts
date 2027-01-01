@@ -547,7 +547,7 @@ test("lists are filled from suggestions; location types are the user's own", asy
   await page.goto("/settings/lists");
   await page.getByRole("button", { name: "Add several" }).click();
   const fill = page.getByRole("form", { name: "Add several" });
-  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await fill.getByLabel("Language of the suggestions").selectOption("sl");
   await fill.getByLabel("Živila", { exact: true }).check();
   await fill.getByLabel("Prihodki", { exact: true }).check(); // the whole group
   await fill.getByLabel(/enter your own/).fill("Robot\nrobot\n\nživila\n");
@@ -558,7 +558,7 @@ test("lists are filled from suggestions; location types are the user's own", asy
   await expect(page.getByRole("row", { name: /Plača.*Income/ })).toBeVisible();
   // What is there already is not offered again.
   await page.getByRole("button", { name: "Add several" }).click();
-  await fill.getByRole("button", { name: "Slovenščina" }).click();
+  await fill.getByLabel("Language of the suggestions").selectOption("sl");
   await expect(fill.getByLabel("Plača", { exact: true })).toHaveCount(0);
   await fill.getByRole("button", { name: "Close" }).click();
 
@@ -875,7 +875,8 @@ test("export and import: a bank statement once, a list there and back", async ({
 test("language: one's own choice, also the next time and on the sign-in page", async ({ page }) => {
   await signIn(page, "jezik");
   await page.goto("/settings/defaults");
-  await page.getByLabel("Language", { exact: true }).selectOption("sl");
+  await page.getByRole("combobox", { name: "Language", exact: true }).click();
+  await page.getByRole("option", { name: "Slovenščina" }).click();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Privzete nastavitve" })).toBeVisible();
   expect(await page.locator("html").getAttribute("lang")).toBe("sl");
@@ -885,6 +886,18 @@ test("language: one's own choice, also the next time and on the sign-in page", a
   await page.context().clearCookies();
   await page.goto("/");
   await expect(page.getByLabel("E-pošta")).toBeVisible();
+});
+
+test("language: every other one opens, with its guide", async ({ page }) => {
+  await signIn(page, "jeziki");
+  for (const [lang, title, guide] of [["de", "Konten", "Erste Schritte"], ["it", "Conti", "Primi passi"], ["hr", "Računi", "Prvi koraci"], ["fr", "Comptes", "Premiers pas"], ["es", "Cuentas", "Primeros pasos"]]) {
+    await page.evaluate((l) => fetch("/api/preferences/defaults", { method: "PUT", headers: { "content-type": "application/json", "X-Ctrack-Csrf": "1" }, body: JSON.stringify({ language: l }) }), lang);
+    await page.goto("/accounts");
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    await expect(page.getByRole("heading", { name: title, exact: true }).first()).toBeVisible();
+    await page.goto("/help");
+    await expect(page.getByText(guide).filter({ visible: true }).first()).toBeVisible();
+  }
 });
 
 test("calendar: a planned cost shows up, and other calendars can read it", async ({ page, playwright, baseURL }) => {

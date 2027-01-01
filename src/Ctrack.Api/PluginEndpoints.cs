@@ -129,7 +129,7 @@ public static class PluginEndpoints
                 return (await TakeAsync(c, t, me, id), own);
             });
             // The program on a computer keeps what it has until the person deletes it there: nobody else can.
-            return Results.Ok(new { say = await EndAsync(plugins, taken, language is "sl" ? "sl" : "en"), command = computer ? $"ctrack-{id} forget" : null });
+            return Results.Ok(new { say = await EndAsync(plugins, taken, Texts.Known(language)), command = computer ? $"ctrack-{id} forget" : null });
         }));
 
         // The code is for the program there, which makes what it keeps itself.

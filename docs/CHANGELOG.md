@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Five more languages: German, Italian, Croatian, French and Spanish, for the whole app, the user guide, notifications and the suggested lists. They are marked *beta* until somebody who grew up with the language has read them; corrections are welcome. Formats for France and Spain are new as well. Emails, the admin console and the bank plugin's own page stay English (the bank page also Slovenian).
 - Talerino can sit behind a reverse proxy that you run already, such as Nginx, Nginx Proxy Manager or Traefik: one more file and three lines in `.env` (behind-proxy.md). It works with version 123 too, without an update.
 - Backups: the guides say how to make a recovery key with the newest version of age, which makes a kind by default that Talerino can't use. The console says so too.
 - Email: the list of outgoing emails ends after 30 days also when no other email is sent. The console says when local accounts are turned off and nobody can use the emails.
