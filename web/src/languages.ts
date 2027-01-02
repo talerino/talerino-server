@@ -1,7 +1,8 @@
+import names from "./lang/names.json";
 import { language, speak, type Entry } from "./t";
 
-/** English is in the code; every other language is one file in lang/. A new one: add its file and its name here, and in the admin console's Settings page. */
-export const languages: Record<string, string> = { en: "English", sl: "Slovenščina" };
+/** English is in the code; every other language is one file in lang/. A new one: docs/frontend.md, Languages. */
+export const languages: Record<string, string> = names;
 const files = import.meta.glob<{ default: Record<string, Entry> }>("./lang/??.json");
 const kept = "ctrack.language";
 

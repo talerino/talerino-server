@@ -43,7 +43,7 @@ public static class PluginPages
             select kind, key, value from app.plugin_records where plugin = @id and kind = any (@k) and (@w is null and owner_id = app.current_user_id() or community_id = @w) order by kind, key limit @most
             """).P("id", o.Plugin.Id, NpgsqlDbType.Text).P("k", o.Page.Kinds, NpgsqlDbType.Array | NpgsqlDbType.Text).P("w", whose, NpgsqlDbType.Uuid).P("most", MostRecords, NpgsqlDbType.Integer).RowsAsync();
         // The language the app shows, when it is one there is: "browser" is known only there.
-        return new Ask(o.Page.Id, language is "en" or "sl" ? language : o.Language is "sl" ? "sl" : "en", o.Today, o.MayEdit, [.. rows.Select(r => new Record((string)r["kind"]!, (string)r["key"]!, (JsonElement)r["value"]!))], what, values, address);
+        return new Ask(o.Page.Id, Texts.Known(Texts.Known(language) == language ? language : o.Language), o.Today, o.MayEdit, [.. rows.Select(r => new Record((string)r["kind"]!, (string)r["key"]!, (JsonElement)r["value"]!))], what, values, address);
     }
 
     /// <summary>Where the page is, for a plugin that sends people elsewhere and back.</summary>

@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Vivienda": "Alquiler, Hipoteca, Electricidad, Calefacción, Agua y basura, Internet y teléfono, Seguro del hogar, Reparaciones",
+  "Hogar": "Alimentación, Artículos para el hogar, Muebles y electrodomésticos",
+  "Transporte": "Combustible, Seguro e impuesto del coche, Taller del coche, Aparcamiento y peajes, Transporte público",
+  "Salud": "Farmacia, Médico y dentista, Seguro médico",
+  "Personal": "Ropa y calzado, Peluquería y cuidado, Regalos, Formación",
+  "Tiempo libre": "Restaurantes, Deporte, Cultura y espectáculos, Vacaciones, Aficiones, Suscripciones",
+  "Familia": "Guardería y colegio, Mascotas",
+  "Finanzas": "Comisiones bancarias, Impuestos y tasas, Intereses de préstamos"
+ },
+ "income": {
+  "Ingresos": "Salario, Paga extra, Reembolsos, Intereses y dividendos, Otros ingresos"
+ },
+ "food": {
+  "Nevera y congelador": "Leche, Mantequilla, Huevos, Yogur, Queso, Jamón, Verduras congeladas",
+  "Despensa": "Pan, Harina, Azúcar, Sal, Arroz, Pasta, Aceite, Café, Té, Salsa de tomate, Atún en lata",
+  "Fruta y verdura": "Patatas, Cebollas, Manzanas, Plátanos"
+ },
+ "supplies": {
+  "Baño": "Papel higiénico, Pasta de dientes, Champú, Jabón",
+  "Limpieza": "Detergente para la ropa, Lavavajillas, Pastillas para el lavavajillas, Bolsas de basura, Papel de cocina"
+ },
+ "locationTypes": {
+  "Alimentos": "Nevera, Congelador, Despensa, Armario de cocina",
+  "Resto de la casa": "Baño, Armario ropero, Sótano, Desván, Garaje, Caseta de jardín, Despacho"
+ }
+}

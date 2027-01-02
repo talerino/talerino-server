@@ -1,4 +1,4 @@
-// Checks that every text of the app is in every language: node scripts/texts.mjs [--list]. Runs with every build.
+// Checks the language files against the texts of the app: node scripts/texts.mjs [--list]. Runs with every build.
 import { readdirSync, readFileSync } from "node:fs";
 
 const files = readdirSync("src", { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "t.ts").sort();
@@ -40,6 +40,8 @@ if (process.argv.includes("--list")) {
 // What the server says isn't in the app's own code: src/lang/server.json lists it.
 const server = JSON.parse(readFileSync("src/lang/server.json", "utf8"));
 const holes = (text) => [...new Set(text.match(/\{(app|\d+)\}/g) ?? [])].sort().join();
+// Kept complete with every change. What another language lacks is shown in English: a new text need not wait for all its translations.
+const complete = ["sl.json"];
 let bad = 0;
 const say = (what) => { bad++; console.error(what); };
 // The app speaks professionally: docs/frontend.md, Wording.
@@ -47,7 +49,9 @@ const chatty = /\b\w+(n't|'re|'ve|'ll)\b|\b(it's|that's|there's|whoever|somebody
 for (const text of [...used.keys(), ...server]) if (chatty.test(text)) say(`Not professional wording (docs/frontend.md): ${JSON.stringify(text)}`);
 for (const name of readdirSync("src/lang").filter((f) => /^[a-z]{2}\.json$/.test(f))) {
   const entries = JSON.parse(readFileSync(`src/lang/${name}`, "utf8"));
-  for (const text of [...used.keys(), ...server]) if (!Object.hasOwn(entries, text)) say(`${name} lacks ${JSON.stringify(text)}`);
+  const missing = [...new Set([...used.keys(), ...server])].filter((text) => !Object.hasOwn(entries, text));
+  if (complete.includes(name)) for (const text of missing) say(`${name} lacks ${JSON.stringify(text)}`);
+  else if (missing.length) console.warn(`${name}: ${missing.length} texts are still in English, such as ${JSON.stringify(missing[0])}`);
   for (const [text, entry] of Object.entries(entries)) {
     if (!used.has(text) && !server.includes(text)) say(`${name} has ${JSON.stringify(text)}, which nothing uses`);
     const forms = typeof entry === "string" ? [entry] : Object.entries(entry).filter(([k]) => k !== "on").map(([, v]) => v);
@@ -55,4 +59,4 @@ for (const name of readdirSync("src/lang").filter((f) => /^[a-z]{2}\.json$/.test
   }
 }
 if (bad) process.exit(1);
-console.log(`${used.size} texts, complete in every language`);
+console.log(`${used.size} texts, checked in every language`);

@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Logement": "Loyer, Prêt immobilier, Électricité, Chauffage, Eau et déchets, Internet et téléphone, Assurance habitation, Réparations",
+  "Foyer": "Alimentation, Produits ménagers, Meubles et électroménager",
+  "Transports": "Carburant, Assurance et immatriculation, Entretien de la voiture, Stationnement et péages, Transports en commun",
+  "Santé": "Pharmacie, Médecin et dentiste, Assurance santé",
+  "Personnel": "Vêtements et chaussures, Coiffeur et soins, Cadeaux, Formation",
+  "Temps libre": "Restaurants, Sport, Culture et événements, Vacances, Passe-temps, Abonnements",
+  "Famille": "Garde d'enfants et école, Animaux",
+  "Finances": "Frais bancaires, Impôts et taxes, Intérêts de prêts"
+ },
+ "income": {
+  "Revenus": "Salaire, Prime de vacances, Remboursements, Intérêts et dividendes, Autres revenus"
+ },
+ "food": {
+  "Réfrigérateur et congélateur": "Lait, Beurre, Œufs, Yaourt, Fromage, Jambon, Légumes surgelés",
+  "Garde-manger": "Pain, Farine, Sucre, Sel, Riz, Pâtes, Huile, Café, Thé, Sauce tomate, Thon en boîte",
+  "Fruits et légumes": "Pommes de terre, Oignons, Pommes, Bananes"
+ },
+ "supplies": {
+  "Salle de bains": "Papier toilette, Dentifrice, Shampoing, Savon",
+  "Entretien": "Lessive, Liquide vaisselle, Tablettes lave-vaisselle, Sacs poubelle, Essuie-tout"
+ },
+ "locationTypes": {
+  "Alimentation": "Réfrigérateur, Congélateur, Garde-manger, Placard de cuisine",
+  "Reste du logement": "Salle de bains, Penderie, Cave, Grenier, Garage, Abri de jardin, Bureau"
+ }
+}

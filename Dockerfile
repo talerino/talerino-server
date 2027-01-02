@@ -9,6 +9,7 @@ COPY src/ src/
 COPY db/ db/
 COPY plugins/ plugins/
 COPY web/csp.txt web/
+COPY web/src/lang/names.json web/src/lang/
 COPY deploy/Caddyfile deploy/
 COPY deploy/postgres/init-roles.sh deploy/postgres/
 

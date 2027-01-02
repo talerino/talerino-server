@@ -46,7 +46,8 @@ p { margin: 0; }
 .body { flex: 1; }
 .topbar { min-height: 57px; position: sticky; top: 0; z-index: 10; background: var(--white); border-bottom: 1px solid var(--line); padding: 0 28px; display: flex; align-items: center; gap: 12px; }
 .topbar nav { flex: 1; display: flex; margin-left: -12px; overflow-x: auto; }
-.topbar nav a { display: inline-flex; align-items: center; min-height: 56px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
+.topbar nav a { flex: none; display: inline-flex; align-items: center; min-height: 56px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; }
+@media (max-width: 1400px) { .topbar nav { margin-left: -9px; } .topbar nav a { padding: 0 9px; } }
 .topbar nav a.active { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--green); }
 .help { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
 .help:hover { background: var(--hover); color: var(--ink); }
@@ -315,7 +316,7 @@ button.plain:hover { text-decoration: underline; }
   .side .brand, .side nav.hide-phone { display: none; }
   .side nav.only-sm { display: flex; }
   .side nav { flex-direction: row; gap: 0; }
-  .side nav a, .side nav a[aria-current="page"] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; font-size: 11px; background: transparent; }
+  .side nav a, .side nav a[aria-current="page"] { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; min-width: 0; padding: 0 2px; font-size: 11px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; hyphens: auto; background: transparent; }
   .btn.only-sm { display: inline-flex; }
   .side { overflow: visible; }
   .addbox.only-sm { display: block; flex: 0 0 56px; position: relative; margin: 4px 6px; }

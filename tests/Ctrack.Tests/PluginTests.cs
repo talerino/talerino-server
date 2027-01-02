@@ -25,7 +25,7 @@ public sealed class PluginTests
         foreach (var (from, to) in new[]
         {
             ("\"contract\":1", "\"contract\":2"), ("abc", "../api"), ("abc", "a-b"), ("abc", "A"), ("add:dates", "read:everything"), ("\"add:dates\"", "\"add:dates\",\"add:dates\""),
-            ("api.example.com", "https://api.example.com"), ("api.example.com", "*"), ("[\"server\"]", "[\"moon\"]"), ("[\"server\"]", "[]"), (",\"sl\":\"A\"", ""), ("\"hosts\"", "\"host\""),
+            ("api.example.com", "https://api.example.com"), ("api.example.com", "*"), ("[\"server\"]", "[\"moon\"]"), ("[\"server\"]", "[]"), ("\"en\":\"A\",", ""), ("\"hosts\"", "\"host\""),
             ("\"hosts\"", "\"storage\":{},\"hosts\""), ("{\"en\":\"B\"", "{\"en\":\" \""), ("finance", "sidebar"), ("\"thing\"", "\"date\""), ("\"thing\"", "\"No good\""), ("\"main\"", "\"a/b\""), ("\"hosts\"", "\"image\":\"evil/image\",\"hosts\""),
         })
             Assert.Throws<InvalidDataException>(() => Plugin.Parse(Good.Replace(from, to)));

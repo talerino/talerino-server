@@ -68,7 +68,7 @@ public sealed partial class LlamaReceiptModel
 
     internal static string FieldPrompt(DocumentJob job)
     {
-        var language = job.Language switch { "sl" => "Slovenian", "en" => "English", _ => "the language of the document" };
+        var language = job.Language switch { "sl" => "Slovenian", "en" => "English", "de" => "German", "it" => "Italian", "hr" => "Croatian", "fr" => "French", "es" => "Spanish", _ => "the language of the document" };
         var types = List(job.Types, 20);
         var tags = List(job.Tags, 40);
         return $"""

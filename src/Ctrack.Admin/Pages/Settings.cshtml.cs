@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Npgsql;
@@ -9,12 +10,18 @@ public class SettingsModel(AdminData data) : PageModel
 {
     public static readonly (string Id, string Name)[] Formats =
     [
-        ("browser", "Browser setting"), ("sl-SI", "Slovenian"), ("de-DE", "German"), ("hr-HR", "Croatian"), ("it-IT", "Italian"),
+        ("browser", "Browser setting"), ("sl-SI", "Slovenian"), ("de-DE", "German"), ("hr-HR", "Croatian"), ("it-IT", "Italian"), ("fr-FR", "French"), ("es-ES", "Spanish"),
         ("en-GB", "English (UK)"), ("en-US", "English (US)"),
     ];
 
-    /// <summary>The languages of the app, as in web/src/languages.ts.</summary>
-    public static readonly (string Id, string Name)[] Languages = [("en", "English"), ("sl", "Slovenščina"), ("browser", "Browser setting")];
+    /// <summary>The languages of the app: the list is the app's own.</summary>
+    public static readonly (string Id, string Name)[] Languages = [.. AppLanguages(), ("browser", "Browser setting")];
+
+    private static IEnumerable<(string, string)> AppLanguages()
+    {
+        using var names = typeof(SettingsModel).Assembly.GetManifestResourceStream("languages.json")!;
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(names)!.Select(n => (n.Key, n.Value));
+    }
 
     public List<CurrencyRow> Currencies { get; private set; } = [];
     [BindProperty] public string Currency { get; set; } = "";

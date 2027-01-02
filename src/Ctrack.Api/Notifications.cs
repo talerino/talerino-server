@@ -67,15 +67,15 @@ public sealed class Notifications(Db db, NpgsqlDataSource data, IDataProtectionP
 
     // ---------- what to say ----------
 
-    private sealed record Settings(string[] Kinds, TimeSpan Morning, bool Details, bool Slovenian);
+    private sealed record Settings(string[] Kinds, TimeSpan Morning, bool Details, string Language);
 
     private async Task<List<(string Key, PushMessage Message)>> DueAsync(Guid user, DateTimeOffset at, CancellationToken ct)
     {
         // First without a time zone, to learn it. This runs in its own flow, so the zone set here is nobody else's.
-        var own = await db.AsUserAsync(user, (c, t) => Cmd(c, t, "select kinds, time_zone, morning, details, language = 'sl' as sl from app.push_settings where user_id = app.current_user_id()").RowAsync(), ct);
+        var own = await db.AsUserAsync(user, (c, t) => Cmd(c, t, "select kinds, time_zone, morning, details, language from app.push_settings where user_id = app.current_user_id()").RowAsync(), ct);
         if (own is null) return [];
         Db.TimeZone = (string)own["time_zone"]!;
-        var s = new Settings((string[])own["kinds"]!, own["morning"] is TimeOnly m ? m.ToTimeSpan() : (TimeSpan)own["morning"]!, (bool)own["details"]!, (bool)own["sl"]!);
+        var s = new Settings((string[])own["kinds"]!, own["morning"] is TimeOnly m ? m.ToTimeSpan() : (TimeSpan)own["morning"]!, (bool)own["details"]!, (string)own["language"]!);
         return await db.AsUserAsync(user, async (c, t) =>
         {
             var due = new List<(string, PushMessage)>();
@@ -93,10 +93,10 @@ public sealed class Notifications(Db db, NpgsqlDataSource data, IDataProtectionP
                     """).P("today", today, NpgsqlDbType.Date).P("now", now, NpgsqlDbType.Timestamp).RowsAsync())
                 {
                     var starts = (DateTime)e["at"]!;
-                    var when = (starts.Date == now.Date ? "" : starts.Date == now.Date.AddDays(1) ? Say(s, "Tomorrow, ", "Jutri, ") : s.Slovenian ? $"{starts:d. M.}, " : $"{starts.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)}, ") + $"{starts:HH:mm}";
+                    var when = starts.Date == now.Date ? $"{starts:HH:mm}" : starts.Date == now.Date.AddDays(1) ? Texts.Say(s.Language, "Tomorrow, {0}", $"{starts:HH:mm}") : $"{Texts.Day(s.Language, starts)}, {starts:HH:mm}";
                     due.Add(($"event:{e["id"]}:{starts:yyyyMMddHHmm}", s.Details
                         ? new((string)e["title"]!, e["place"] is string place ? $"{when} · {place}" : when, $"/events?open={e["id"]}", $"event-{e["id"]}", true)
-                        : new(Say(s, "Event", "Dogodek"), when, $"/events?open={e["id"]}", $"event-{e["id"]}", true)));
+                        : new(Texts.Say(s.Language, "Event"), when, $"/events?open={e["id"]}", $"event-{e["id"]}", true)));
                 }
             var since = now.TimeOfDay - s.Morning;
             if (since >= TimeSpan.Zero && since < TimeSpan.FromHours(4) && await SummaryAsync(c, t, s, today) is { } summary) due.Add(($"day:{today:yyyyMMdd}", summary));
@@ -126,25 +126,23 @@ public sealed class Notifications(Db db, NpgsqlDataSource data, IDataProtectionP
             """).P("today", today, NpgsqlDbType.Date).RowsAsync();
         var lines = new List<string>();
         var pages = new HashSet<string>();
-        void Add(string kind, string of, string en, string sl, string page)
+        void Add(string kind, string of, string title, string page)
         {
             var here = rows.Where(r => (string)r["kind"]! == kind).ToList();
             if (here.Count == 0 || !s.Kinds.Contains(of)) return;
             pages.Add(page);
-            var names = here.Take(3).Select(r => r["minor"] is long minor ? $"{r["title"]} {(minor / 100m).ToString("N2", CalendarEndpoints.Numbers(s.Slovenian))} {r["currency"]}" : (string)r["title"]!);
-            lines.Add(Say(s, en, sl) + ": " + (s.Details ? string.Join(", ", names) + (here.Count > 3 ? Say(s, $" and {here.Count - 3} more", $" in še {here.Count - 3}") : "") : here.Count.ToString()));
+            var names = here.Take(3).Select(r => r["minor"] is long minor ? $"{r["title"]} {(minor / 100m).ToString("N2", Texts.Numbers(s.Language))} {r["currency"]}" : (string)r["title"]!);
+            lines.Add($"{title}: {(!s.Details ? here.Count : here.Count > 3 ? Texts.Say(s.Language, "{0} and {1} more", string.Join(", ", names), here.Count - 3) : string.Join(", ", names))}");
         }
-        Add("events", "events", "Events today", "Dogodki danes", "/calendar");
-        Add("ahead", "events", "Upcoming events", "Prihajajoči dogodki", "/events");
-        Add("payments", "payments", "Payments due today", "Danes zapadejo plačila", "/planned");
-        Add("late", "payments", "Overdue payments", "Zapadla plačila", "/planned");
-        Add("documents", "documents", "Documents that end or need notice", "Dokumenti, ki potečejo ali jih je treba odpovedati", "/documents/expiring");
-        Add("warranties", "warranties", "Warranties that end in 30 days", "Garancije, ki potečejo čez 30 dni", "/inventory");
-        Add("food", "food", "Food to use soon", "Živila, ki jih je treba kmalu porabiti", "/consumables");
-        return lines.Count == 0 ? null : new(Say(s, "Today", "Danes"), string.Join("\n", lines), pages.Count == 1 ? pages.Single() : "/calendar", "day", false);
+        Add("events", "events", Texts.Say(s.Language, "Events today"), "/calendar");
+        Add("ahead", "events", Texts.Say(s.Language, "Upcoming events"), "/events");
+        Add("payments", "payments", Texts.Say(s.Language, "Payments due today"), "/planned");
+        Add("late", "payments", Texts.Say(s.Language, "Overdue payments"), "/planned");
+        Add("documents", "documents", Texts.Say(s.Language, "Documents that end or need notice"), "/documents/expiring");
+        Add("warranties", "warranties", Texts.Say(s.Language, "Warranties that end in 30 days"), "/inventory");
+        Add("food", "food", Texts.Say(s.Language, "Food to use soon"), "/consumables");
+        return lines.Count == 0 ? null : new(Texts.Say(s.Language, "Today"), string.Join("\n", lines), pages.Count == 1 ? pages.Single() : "/calendar", "day", false);
     }
-
-    private static string Say(Settings s, string en, string sl) => s.Slovenian ? sl : en;
 
     // ---------- sending ----------
 
@@ -250,7 +248,7 @@ public static class NotificationEndpoints
                 if (await Cmd(c, t, "select count(*) from app.push_devices").ExecuteScalarAsync() is >= (long)MostDevices) return Results.BadRequest("Remove a device that you no longer use first");
                 await With("insert into app.push_devices (endpoint, p256dh, auth, name) values (@endpoint, @key, @auth, @name) on conflict (endpoint) do nothing")
                     .P("key", key, NpgsqlDbType.Bytea).P("auth", auth, NpgsqlDbType.Bytea).P("name", string.IsNullOrWhiteSpace(b.Name) ? "Browser" : b.Name.Trim() is { Length: > 100 } n ? n[..100] : b.Name.Trim(), NpgsqlDbType.Text).ExecuteNonQueryAsync();
-                await Cmd(c, t, "insert into app.push_settings (time_zone, language) values (@zone, @language) on conflict (user_id) do update set time_zone = excluded.time_zone, language = excluded.language").P("language", b.Language == "sl" ? "sl" : "en", NpgsqlDbType.Text).P("zone", Db.TimeZone ?? "UTC", NpgsqlDbType.Text).ExecuteNonQueryAsync();
+                await Cmd(c, t, "insert into app.push_settings (time_zone, language) values (@zone, @language) on conflict (user_id) do update set time_zone = excluded.time_zone, language = excluded.language").P("language", Texts.Known(b.Language), NpgsqlDbType.Text).P("zone", Db.TimeZone ?? "UTC", NpgsqlDbType.Text).ExecuteNonQueryAsync();
                 return Results.NoContent();
             });
         });
@@ -260,8 +258,8 @@ public static class NotificationEndpoints
 
         api.MapPost("/devices/{id:guid}/test", async (Guid id, HttpContext ctx, Db db, Notifications sender) =>
         {
-            var slovenian = await db.AsUserAsync(ctx.User.UserId(), (c, t) => Cmd(c, t, "select language from app.push_settings").ExecuteScalarAsync()) is "sl";
-            var taken = await sender.SendAsync(ctx.User.UserId(), new("Talerino", slovenian ? "Obvestila na tej napravi delujejo." : "Notifications work on this device.", "/settings/notifications", "test", true), ctx.RequestAborted, id);
+            var language = await db.AsUserAsync(ctx.User.UserId(), (c, t) => Cmd(c, t, "select language from app.push_settings").ExecuteScalarAsync()) as string;
+            var taken = await sender.SendAsync(ctx.User.UserId(), new("Talerino", Texts.Say(language, "Notifications work on this device."), "/settings/notifications", "test", true), ctx.RequestAborted, id);
             return taken > 0 ? Results.NoContent() : Results.Problem("The message could not be sent. Try again later.", statusCode: StatusCodes.Status502BadGateway);
         });
     }

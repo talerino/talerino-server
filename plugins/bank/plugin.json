@@ -1,21 +1,31 @@
 {
   "contract": 1,
   "id": "bank",
-  "name": { "en": "Bank", "sl": "Banka" },
+  "name": { "en": "Bank", "sl": "Banka", "de": "Bank", "it": "Banca", "hr": "Banka", "fr": "Banque", "es": "Banco" },
   "about": {
     "en": "Imports booked payments from your bank accounts. Access is read-only; payments cannot be made. The connection is provided by Enable Banking, a licensed company in Finland, which processes the transmitted payment data.",
-    "sl": "Uvaža knjižena plačila z vaših bančnih računov. Dostop je samo za branje; plačevanje ni mogoče. Povezavo zagotavlja Enable Banking, podjetje z dovoljenjem na Finskem, ki obdeluje posredovane podatke o plačilih."
+    "sl": "Uvaža knjižena plačila z vaših bančnih računov. Dostop je samo za branje; plačevanje ni mogoče. Povezavo zagotavlja Enable Banking, podjetje z dovoljenjem na Finskem, ki obdeluje posredovane podatke o plačilih.",
+    "de": "Importiert gebuchte Zahlungen von Ihren Bankkonten. Der Zugriff ist nur lesend; Zahlungen können nicht ausgeführt werden. Die Verbindung stellt Enable Banking bereit, ein zugelassenes Unternehmen in Finnland, das die übermittelten Zahlungsdaten verarbeitet.",
+    "it": "Importa i pagamenti contabilizzati dai conti bancari. L'accesso è di sola lettura; non è possibile effettuare pagamenti. Il collegamento è fornito da Enable Banking, un'azienda autorizzata in Finlandia, che elabora i dati di pagamento trasmessi.",
+    "hr": "Uvozi proknjižena plaćanja s vaših bankovnih računa. Pristup je samo za čitanje; plaćanje nije moguće. Vezu pruža Enable Banking, ovlaštena tvrtka u Finskoj, koja obrađuje prenesene podatke o plaćanjima.",
+    "fr": "Importe les paiements comptabilisés de vos comptes bancaires. L'accès est en lecture seule ; aucun paiement ne peut être effectué. La connexion est assurée par Enable Banking, une société agréée en Finlande, qui traite les données de paiement transmises.",
+    "es": "Importa los pagos contabilizados de sus cuentas bancarias. El acceso es de solo lectura; no se pueden realizar pagos. La conexión la proporciona Enable Banking, una empresa autorizada de Finlandia, que trata los datos de pago transmitidos."
   },
   "runsOn": ["computer", "server"],
   "may": ["add:entries"],
   "hosts": ["enablebanking.com", "tilisy.com"],
   "pages": [
-    { "id": "main", "title": { "en": "Bank", "sl": "Banka" }, "place": "finance", "kinds": ["setup"] }
+    { "id": "main", "title": { "en": "Bank", "sl": "Banka", "de": "Bank", "it": "Banca", "hr": "Banka", "fr": "Banque", "es": "Banco" }, "place": "finance", "kinds": ["setup"] }
   ],
   "storage": {
     "why": {
       "en": "The key to your bank. It provides read access to your accounts and is therefore stored encrypted and separately from all other data.",
-      "sl": "Ključ do vaše banke. Omogoča vpogled v vaše račune, zato je shranjen šifrirano in ločeno od vseh drugih podatkov."
+      "sl": "Ključ do vaše banke. Omogoča vpogled v vaše račune, zato je shranjen šifrirano in ločeno od vseh drugih podatkov.",
+      "de": "Der Schlüssel zu Ihrer Bank. Er ermöglicht Lesezugriff auf Ihre Konten und wird deshalb verschlüsselt und getrennt von allen anderen Daten gespeichert.",
+      "it": "La chiave della banca. Consente l'accesso in lettura ai conti ed è quindi conservata cifrata e separata da tutti gli altri dati.",
+      "hr": "Ključ vaše banke. Omogućuje uvid u vaše račune i zato je pohranjen šifrirano i odvojeno od svih ostalih podataka.",
+      "fr": "La clé de votre banque. Elle donne un accès en lecture à vos comptes ; elle est donc stockée chiffrée et séparément de toutes les autres données.",
+      "es": "La clave de su banco. Da acceso de lectura a sus cuentas y, por ello, se guarda cifrada y separada de todos los demás datos."
     }
   }
 }

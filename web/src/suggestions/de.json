@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Wohnen": "Miete, Immobilienkredit, Strom, Heizung, Wasser und Abfall, Internet und Telefon, Hausratversicherung, Reparaturen",
+  "Haushalt": "Lebensmittel, Haushaltswaren, Möbel und Geräte",
+  "Verkehr": "Kraftstoff, Kfz-Versicherung und Steuer, Autowerkstatt, Parken und Maut, Öffentliche Verkehrsmittel",
+  "Gesundheit": "Apotheke, Arzt und Zahnarzt, Krankenversicherung",
+  "Persönlich": "Kleidung und Schuhe, Friseur und Pflege, Geschenke, Bildung",
+  "Freizeit": "Restaurants, Sport, Kultur und Veranstaltungen, Urlaub, Hobbys, Abonnements",
+  "Familie": "Kinderbetreuung und Schule, Haustiere",
+  "Finanzen": "Bankgebühren, Steuern und Abgaben, Darlehenszinsen"
+ },
+ "income": {
+  "Einnahmen": "Gehalt, Urlaubsgeld, Erstattungen, Zinsen und Dividenden, Sonstige Einnahmen"
+ },
+ "food": {
+  "Kühlschrank und Gefrierschrank": "Milch, Butter, Eier, Joghurt, Käse, Schinken, Tiefkühlgemüse",
+  "Vorratskammer": "Brot, Mehl, Zucker, Salz, Reis, Nudeln, Öl, Kaffee, Tee, Tomatensoße, Thunfisch in Dosen",
+  "Obst und Gemüse": "Kartoffeln, Zwiebeln, Äpfel, Bananen"
+ },
+ "supplies": {
+  "Badezimmer": "Toilettenpapier, Zahnpasta, Shampoo, Seife",
+  "Reinigung": "Waschmittel, Spülmittel, Spülmaschinentabs, Müllbeutel, Küchenrolle"
+ },
+ "locationTypes": {
+  "Lebensmittel": "Kühlschrank, Gefrierschrank, Vorratskammer, Küchenschrank",
+  "Übrige Räume": "Badezimmer, Kleiderschrank, Keller, Dachboden, Garage, Gartenhaus, Büro"
+ }
+}

@@ -33,13 +33,8 @@ public static class Demo
 /// The made-up household. Everything is written as one of its two people, through the same row-level security as anybody's input: first the
 /// visitor's own things and what they share, then what the second person adds. That one can't sign in.
 /// </summary>
-public static partial class SampleData
+public static class SampleData
 {
-    [GeneratedRegex(@"\{\{(.*?)\|(.*?)\}\}")] private static partial Regex Words();
-
-    /// <summary>A text in one language: {{English|Slovenian}} becomes one of the two.</summary>
-    public static string In(string text, bool slovenian) => Words().Replace(text, slovenian ? "$2" : "$1");
-
     private static string Script(string name)
     {
         using var stream = typeof(SampleData).Assembly.GetManifestResourceStream(name)!;
@@ -49,49 +44,49 @@ public static partial class SampleData
 
     public static async Task FillAsync(Db db, FileVault vault, Guid visitor, string? language, CancellationToken ct)
     {
-        var sl = language == "sl";
+        language = Texts.Known(language);
         var second = await db.AsUserAsync(visitor, async (c, t) =>
         {
             var id = (Guid)(await Cmd(c, t, "select app.demo_companion('Marco')").ExecuteScalarAsync())!;
             await Cmd(c, t, "select set_config('app.demo_second', @s, true)").P("s", id.ToString(), NpgsqlDbType.Text).ExecuteNonQueryAsync();
-            await Cmd(c, t, In(Script("sample.sql"), sl)).ExecuteNonQueryAsync();
-            await ReceiptsAsync(c, t, sl);
+            await Cmd(c, t, Texts.FillSql(language, Script("sample.sql"))).ExecuteNonQueryAsync();
+            await ReceiptsAsync(c, t, language);
             return id;
         }, ct);
-        await db.AsUserAsync(second, async (c, t) => { await Cmd(c, t, In(Script("sample-second.sql"), sl)).ExecuteNonQueryAsync(); return true; }, ct);
-        if (vault.Ready) await DocumentsAsync(db, vault, visitor, sl, ct); // without a key for files the rest works as well
+        await db.AsUserAsync(second, async (c, t) => { await Cmd(c, t, Texts.FillSql(language, Script("sample-second.sql"))).ExecuteNonQueryAsync(); return true; }, ct);
+        if (vault.Ready) await DocumentsAsync(db, vault, visitor, language, ct); // without a key for files the rest works as well
     }
 
     private sealed record Item(string Text, decimal Qty, long Minor);
 
     /// <summary>One receipt that is in the ledger, and one that was read and waits for the visitor to look at it.</summary>
-    private static async Task ReceiptsAsync(NpgsqlConnection c, NpgsqlTransaction t, bool sl)
+    private static async Task ReceiptsAsync(NpgsqlConnection c, NpgsqlTransaction t, string language)
     {
-        await AddAsync(3, "10:12", "0418", [new("{{COFFEE BEANS 500G|KAVA ZRNA 500G}}", 1, 899), new("{{EGGS 10 PCS|JAJCA 10 KOS}}", 1, 345), new("{{TOMATOES|PARADIŽNIK}}", 1.12m, 279), new("{{OLIVE OIL 0.75L|OLJČNO OLJE 0,75L}}", 1, 949)], true);
-        await AddAsync(0, "17:42", "0523", [new("{{MILK 3.5% 1L|MLEKO 3,5% 1L}}", 2, 258), new("{{WHITE BREAD 500G|KRUH BELI 500G}}", 1, 259), new("{{RED APPLES|JABOLKA RDEČA}}", 1.234m, 246), new("{{BUTTER 250G|MASLO 250G}}", 1, 289)], false);
+        await AddAsync(3, "10:12", "0418", [new("{{COFFEE BEANS 500G}}", 1, 899), new("{{EGGS 10 PCS}}", 1, 345), new("{{TOMATOES}}", 1.12m, 279), new("{{OLIVE OIL 0.75L}}", 1, 949)], true);
+        await AddAsync(0, "17:42", "0523", [new("{{MILK 3.5% 1L}}", 2, 258), new("{{WHITE BREAD 500G}}", 1, 259), new("{{RED APPLES}}", 1.234m, 246), new("{{BUTTER 250G}}", 1, 289)], false);
 
         async Task AddAsync(int daysAgo, string time, string number, Item[] items, bool add)
         {
             var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-daysAgo);
-            var store = In("{{Corner shop|Trgovina za vogalom}}", sl);
+            var store = Texts.Fill(language, "{{Corner shop}}");
             var total = items.Sum(i => i.Minor);
-            string Money(long minor) => (minor / 100m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', sl ? ',' : '.');
+            string Money(long minor) => (minor / 100m).ToString("0.00", Texts.Numbers(language));
             string Middle(string text) => new string(' ', (34 - text.Length) / 2) + text;
             string Row(string left, string right) => left.PadRight(34 - right.Length) + right;
             string[] lines =
             [
-                Middle(store.ToUpperInvariant()), Middle(In("{{1 Sample Street|Vzorčna ulica 1}}", sl)), "",
-                In("{{Receipt|Račun}}", sl) + $" 1-{number}", $"{day.Day}. {day.Month}. {day.Year}  {time}", "",
-                .. items.SelectMany(i => i.Qty == 1 ? [Row(In(i.Text, sl), Money(i.Minor))]
-                    : new[] { In(i.Text, sl), Row($"  {i.Qty.ToString(CultureInfo.InvariantCulture).Replace('.', sl ? ',' : '.')} x {Money((long)Math.Round(i.Minor / i.Qty))}", Money(i.Minor)) }),
-                new string('-', 34), Row(In("{{TOTAL EUR|ZA PLAČILO EUR}}", sl), Money(total)), "", Middle(In("{{Thank you for your visit|Hvala za nakup}}", sl)),
+                Middle(store.ToUpperInvariant()), Middle(Texts.Fill(language, "{{1 Sample Street}}")), "",
+                Texts.Fill(language, "{{Receipt}}") + $" 1-{number}", $"{day.Day}. {day.Month}. {day.Year}  {time}", "",
+                .. items.SelectMany(i => i.Qty == 1 ? [Row(Texts.Fill(language, i.Text), Money(i.Minor))]
+                    : new[] { Texts.Fill(language, i.Text), Row($"  {i.Qty.ToString(Texts.Numbers(language))} x {Money((long)Math.Round(i.Minor / i.Qty))}", Money(i.Minor)) }),
+                new string('-', 34), Row(Texts.Fill(language, "{{TOTAL EUR}}"), Money(total)), "", Middle(Texts.Fill(language, "{{Thank you for your visit}}")),
             ];
-            var result = JsonSerializer.Serialize(new { store, purchasedOn = day, totalMinor = total, currency = "EUR", lines = items.Select(i => new { text = In(i.Text, sl), qty = i.Qty, totalMinor = i.Minor }) }, JsonSerializerOptions.Web);
+            var result = JsonSerializer.Serialize(new { store, purchasedOn = day, totalMinor = total, currency = "EUR", lines = items.Select(i => new { text = Texts.Fill(language, i.Text), qty = i.Qty, totalMinor = i.Minor }) }, JsonSerializerOptions.Web);
             var scan = (Guid)(await Cmd(c, t, "insert into app.receipt_scans (content_type, image, status, reader, result, created_at, read_at) values ('application/pdf', @image, 'read', 'sample', @result::jsonb, now() - make_interval(days => @ago), now() - make_interval(days => @ago)) returning id")
                 .P("image", SamplePdf.Make(lines, receipt: true), NpgsqlDbType.Bytea).P("result", result, NpgsqlDbType.Text).P("ago", daysAgo, NpgsqlDbType.Integer).ExecuteScalarAsync())!;
             if (add)
                 await Cmd(c, t, "select app.apply_receipt_scan(@scan, (select id from app.accounts where community_id is not null), null, (select id from app.categories where name = @food))")
-                    .P("scan", scan, NpgsqlDbType.Uuid).P("food", In("{{Groceries|Živila}}", sl), NpgsqlDbType.Text).ExecuteNonQueryAsync();
+                    .P("scan", scan, NpgsqlDbType.Uuid).P("food", Texts.Fill(language, "{{Groceries}}"), NpgsqlDbType.Text).ExecuteNonQueryAsync();
         }
     }
 
@@ -100,27 +95,27 @@ public static partial class SampleData
 
     private static readonly Paper[] Papers =
     [
-        new("{{Home insurance policy|Polica zavarovanja doma}}", "{{Insurance|Zavarovanje}}", "{{Insurance company|Zavarovalnica}}", 48, 30, true, "item_id", "{{Flat|Stanovanje}}",
-            ["{{home|dom}}", "{{contract|pogodba}}"],
-            ["{{Insured: flat, 64 m², and its contents|Zavarovano: stanovanje, 64 m², in oprema}}", "{{Sum insured: 158,000 EUR|Zavarovalna vsota: 158.000 EUR}}", "{{Deductible: 100 EUR|Odbitna franšiza: 100 EUR}}",
-             "", "{{The policy renews for a year unless it is cancelled 30 days before it ends.|Polica se podaljša za eno leto, če je ne odpoveste 30 dni pred iztekom.}}"]),
-        new("{{Washing machine warranty|Garancija za pralni stroj}}", "{{Warranty|Garancija}}", "{{Electronics shop|Trgovina z elektroniko}}", 170, null, true, "item_id", "{{Washing machine|Pralni stroj}}",
-            ["{{home|dom}}", "{{appliances|aparati}}"],
-            ["{{Model: Sample 8 kg|Model: Vzorec 8 kg}}", "{{Price: 549.00 EUR|Cena: 549,00 EUR}}", "", "{{Keep this sheet together with the receipt.|Ta list hranite skupaj z računom.}}"]),
-        new("{{Offer for tiles|Ponudba za ploščice}}", "{{Offer|Ponudba}}", "{{Tile studio|Salon keramike}}", null, null, true, "project_id", "{{Bathroom renovation|Prenova kopalnice}}",
-            ["{{bathroom|kopalnica}}"],
-            ["{{Wall tiles, 24 m² at 32.90 EUR|Stenske ploščice, 24 m² po 32,90 EUR}}", "{{Total: 789.60 EUR|Skupaj: 789,60 EUR}}", "", "{{Delivery in two weeks.|Dobava v dveh tednih.}}"]),
-        new("{{Employment contract|Pogodba o zaposlitvi}}", "{{Contract|Pogodba}}", "{{Employer|Delodajalec}}", null, null, false, null, null,
-            ["{{contract|pogodba}}", "{{work|služba}}"],
-            ["{{Working time: 40 hours a week|Delovni čas: 40 ur na teden}}", "{{Notice period: 30 days|Odpovedni rok: 30 dni}}"]),
+        new("{{Home insurance policy}}", "{{Insurance}}", "{{Insurance company}}", 48, 30, true, "item_id", "{{Flat}}",
+            ["{{home}}", "{{contract}}"],
+            ["{{Insured: flat, 64 m², and its contents}}", "{{Sum insured: 158,000 EUR}}", "{{Deductible: 100 EUR}}",
+             "", "{{The policy renews for a year unless it is cancelled 30 days before it ends.}}"]),
+        new("{{Washing machine warranty}}", "{{Warranty}}", "{{Electronics shop}}", 170, null, true, "item_id", "{{Washing machine}}",
+            ["{{home}}", "{{appliances}}"],
+            ["{{Model: Sample 8 kg}}", "{{Price: 549.00 EUR}}", "", "{{Keep this sheet together with the receipt.}}"]),
+        new("{{Offer for tiles}}", "{{Offer}}", "{{Tile studio}}", null, null, true, "project_id", "{{Bathroom renovation}}",
+            ["{{bathroom}}"],
+            ["{{Wall tiles, 24 m² at 32.90 EUR}}", "{{Total: 789.60 EUR}}", "", "{{Delivery in two weeks.}}"]),
+        new("{{Employment contract}}", "{{Contract}}", "{{Employer}}", null, null, false, null, null,
+            ["{{contract}}", "{{work}}"],
+            ["{{Working time: 40 hours a week}}", "{{Notice period: 30 days}}"]),
     ];
 
-    private static async Task DocumentsAsync(Db db, FileVault vault, Guid visitor, bool sl, CancellationToken ct)
+    private static async Task DocumentsAsync(Db db, FileVault vault, Guid visitor, string language, CancellationToken ct)
     {
         foreach (var paper in Papers)
         {
-            string T(string text) => In(text, sl);
-            string[] lines = [T(paper.Title), "", T(paper.Party), "", .. paper.Lines.Select(T), "", T("{{This is a sample document. Nothing in it is real.|To je vzorčni dokument. Podatki v njem niso resnični.}}")];
+            string T(string text) => Texts.Fill(language, text);
+            string[] lines = [T(paper.Title), "", T(paper.Party), "", .. paper.Lines.Select(T), "", T("{{This is a sample document. Nothing in it is real.}}")];
             var file = await vault.SaveAsync(new MemoryStream(SamplePdf.Make(lines, receipt: false)), 1 << 20, ct);
             // Should this fail, the nightly tidying removes the file.
             await db.AsUserAsync(visitor, async (c, t) =>
@@ -147,8 +142,8 @@ public static partial class SampleData
 /// <summary>A PDF of one page with lines of text: enough for the papers of the sample household, without a library for it.</summary>
 public static class SamplePdf
 {
-    // What the letters of Slovenian that the standard encoding lacks are called in a font.
-    private const string Fonts = "/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /ccaron /Ccaron] >>";
+    // What the letters that the standard encoding lacks are called in a font.
+    private const string Fonts = "/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /ccaron /Ccaron /cacute /Cacute /dcroat /Dcroat] >>";
 
     public static byte[] Make(string[] lines, bool receipt)
     {
@@ -188,7 +183,7 @@ public static class SamplePdf
     {
         var s = new StringBuilder();
         foreach (var letter in line)
-            s.Append(letter switch { '(' or ')' or '\\' => $"\\{letter}", 'č' => "\\001", 'Č' => "\\002", 'š' => "\\232", 'Š' => "\\212", 'ž' => "\\236", 'Ž' => "\\216", > 'ÿ' => "?", _ => letter.ToString() });
+            s.Append(letter switch { '(' or ')' or '\\' => $"\\{letter}", 'č' => "\\001", 'Č' => "\\002", 'ć' => "\\003", 'Ć' => "\\004", 'đ' => "\\005", 'Đ' => "\\006", 'š' => "\\232", 'Š' => "\\212", 'ž' => "\\236", 'Ž' => "\\216", > 'ÿ' => "?", _ => letter.ToString() });
         return s.ToString();
     }
 }
@@ -219,7 +214,7 @@ public static class DemoEndpoints
                 Guid user;
                 await using (var start = data.CreateCommand("select app.demo_start(@n)"))
                 {
-                    start.Parameters.AddWithValue("n", b.Language == "sl" ? "Predstavitev" : "Demo visitor");
+                    start.Parameters.AddWithValue("n", Texts.Say(b.Language, "Demo visitor"));
                     try { user = (Guid)(await start.ExecuteScalarAsync())!; }
                     catch (PostgresException e) when (e.SqlState == "42501") { return Results.Text("The demo is not available on this server because other accounts exist.", statusCode: StatusCodes.Status409Conflict); }
                     catch (PostgresException e) when (e.SqlState == "53400") { return Results.Text("The demo is in use by many visitors. Try again later.", statusCode: StatusCodes.Status503ServiceUnavailable); }

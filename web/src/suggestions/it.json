@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Abitazione": "Affitto, Mutuo, Elettricità, Riscaldamento, Acqua e rifiuti, Internet e telefono, Assicurazione casa, Riparazioni",
+  "Casa": "Spesa alimentare, Prodotti per la casa, Mobili ed elettrodomestici",
+  "Trasporti": "Carburante, Assicurazione e bollo auto, Manutenzione auto, Parcheggi e pedaggi, Trasporti pubblici",
+  "Salute": "Farmacia, Medico e dentista, Assicurazione sanitaria",
+  "Spese personali": "Abbigliamento e scarpe, Parrucchiere e cura, Regali, Istruzione",
+  "Tempo libero": "Ristoranti, Sport, Cultura ed eventi, Vacanze, Hobby, Abbonamenti",
+  "Famiglia": "Asilo e scuola, Animali domestici",
+  "Finanze": "Commissioni bancarie, Tasse e imposte, Interessi dei prestiti"
+ },
+ "income": {
+  "Entrate": "Stipendio, Tredicesima, Rimborsi, Interessi e dividendi, Altre entrate"
+ },
+ "food": {
+  "Frigorifero e congelatore": "Latte, Burro, Uova, Yogurt, Formaggio, Prosciutto, Verdure surgelate",
+  "Dispensa": "Pane, Farina, Zucchero, Sale, Riso, Pasta, Olio, Caffè, Tè, Passata di pomodoro, Tonno in scatola",
+  "Frutta e verdura": "Patate, Cipolle, Mele, Banane"
+ },
+ "supplies": {
+  "Bagno": "Carta igienica, Dentifricio, Shampoo, Sapone",
+  "Pulizia": "Detersivo per bucato, Detersivo per piatti, Pastiglie per lavastoviglie, Sacchi per rifiuti, Carta da cucina"
+ },
+ "locationTypes": {
+  "Alimenti": "Frigorifero, Congelatore, Dispensa, Mobile da cucina",
+  "Resto della casa": "Bagno, Armadio, Cantina, Soffitta, Garage, Casetta da giardino, Ufficio"
+ }
+}

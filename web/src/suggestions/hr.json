@@ -1,0 +1,28 @@
+{
+ "categories": {
+  "Stanovanje": "Najamnina, Stambeni kredit, Struja, Grijanje, Voda i otpad, Internet i telefon, Osiguranje doma, Popravci",
+  "Kućanstvo": "Namirnice, Kućanske potrepštine, Namještaj i uređaji",
+  "Prijevoz": "Gorivo, Osiguranje i registracija automobila, Servis automobila, Parkiranje i cestarina, Javni prijevoz",
+  "Zdravlje": "Ljekarna, Liječnik i zubar, Zdravstveno osiguranje",
+  "Osobno": "Odjeća i obuća, Frizer i njega, Darovi, Obrazovanje",
+  "Slobodno vrijeme": "Restorani, Sport, Kultura i događanja, Godišnji odmor, Hobiji, Pretplate",
+  "Obitelj": "Vrtić i škola, Kućni ljubimci",
+  "Financije": "Bankovne naknade, Porezi i pristojbe, Kamate na kredite"
+ },
+ "income": {
+  "Prihodi": "Plaća, Regres, Povrati, Kamate i dividende, Ostali prihodi"
+ },
+ "food": {
+  "Hladnjak i zamrzivač": "Mlijeko, Maslac, Jaja, Jogurt, Sir, Šunka, Smrznuto povrće",
+  "Smočnica": "Kruh, Brašno, Šećer, Sol, Riža, Tjestenina, Ulje, Kava, Čaj, Umak od rajčice, Tuna u konzervi",
+  "Voće i povrće": "Krumpir, Luk, Jabuke, Banane"
+ },
+ "supplies": {
+  "Kupaonica": "Toaletni papir, Pasta za zube, Šampon, Sapun",
+  "Čišćenje": "Deterdžent za rublje, Deterdžent za posuđe, Tablete za perilicu posuđa, Vreće za smeće, Papirnati ručnici"
+ },
+ "locationTypes": {
+  "Hrana": "Hladnjak, Zamrzivač, Smočnica, Kuhinjski ormarić",
+  "Ostatak doma": "Kupaonica, Garderoba, Podrum, Tavan, Garaža, Vrtna kućica, Radna soba"
+ }
+}

@@ -245,7 +245,7 @@ public static class SignInEndpoints
                 await Audit.WriteAsync(c, t, "user", ctx.User.UserId().ToString(), "user.reset", ctx.User.UserId().ToString());
                 return true;
             });
-            return Results.Ok(new { say = await PluginEndpoints.EndAsync(plugins, taken, b.Language is "sl" ? "sl" : "en"), commands });
+            return Results.Ok(new { say = await PluginEndpoints.EndAsync(plugins, taken, Texts.Known(b.Language)), commands });
         });
 
         // The account itself. What stands in the way is said before anything happens.
@@ -270,7 +270,7 @@ public static class SignInEndpoints
                 });
             }
             catch (PostgresException e) when (e.SqlState == "P0001") { return Results.Conflict("You own communities that have other members. Transfer or delete these communities first."); }
-            var say = await PluginEndpoints.EndAsync(plugins, taken, b.Language is "sl" ? "sl" : "en");
+            var say = await PluginEndpoints.EndAsync(plugins, taken, Texts.Known(b.Language));
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return Results.Ok(new { say, commands });
         });
