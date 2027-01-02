@@ -2,7 +2,7 @@
 Summary: One program on someone's computer fetches full copies on a schedule: a user's own data (Settings › Agent - Backup) or the whole server, encrypted (admin console › Backups). The older cron script backup.sh is in operations.md.
 Code: db/migrations/0019_backups.sql, src/Ctrack.BackupAgent, src/Ctrack.AgentBase, src/Ctrack.Api/BackupEndpoints.cs, src/Ctrack.Migrator/SystemBackup.cs, src/Ctrack.Admin/Pages/Backups.cshtml, deploy/system-backup.test.sh, src/Ctrack.Api/ExportEndpoints.cs, web/src/pages/Backups.tsx
 Related: security-privacy.md, operations.md, receipt-agent.md
-Last updated: 2026-12-31
+Last updated: 2027-01-01
 
 ## Data
 
@@ -53,7 +53,7 @@ Loading a copy back into Talerino is not possible yet.
 
 ## The server's backup
 
-1. Make a recovery key on your own computer: `age-keygen -pq=false -o ctrack-backup-key.txt` (package `age`). age 1.4 and newer make another kind without `-pq=false`: `age1pq…`, about 2000 characters. The server's own age is older and can't use it, so it refuses such a key and the console says so. A version that doesn't know `-pq` makes the right kind anyway. Newer versions warn about "a future quantum computer" when you open a copy; that is about this kind of key, not about your copy, and nothing is wrong. Keep the file in a password manager; without it no backup can be opened, by anyone.
+1. Make a recovery key on your own computer: `age-keygen -pq=false -o ctrack-backup-key.txt` (package `age`). age 1.4 and newer make another kind without `-pq=false`: `age1pq…`, about 2000 characters. The server takes only the first kind, which every version of age can open. It refuses the other, and the console says so. A version that doesn't know `-pq` makes the right kind anyway. Newer versions warn about "a future quantum computer" when you open a copy; that is about this kind of key, not about your copy, and nothing is wrong. Keep the file in a password manager; without it no backup can be opened, by anyone.
 2. Put its public half (`age1…`) into `BACKUP_AGE_RECIPIENT` in `/opt/ctrack/.env`, then `docker compose up -d`. Skip this if the first-boot script asked for it already.
 3. In the admin console, open Backups, get a pairing code, pair the program, then set folder and schedule.
 

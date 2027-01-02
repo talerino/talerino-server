@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- The program that encrypts the server's backups is built with a current toolchain instead of taken from Ubuntu. Scanners listed many known problems of the old one; none that we looked at could be reached in Talerino. Backups stay the same.
 - Talerino can sit behind a reverse proxy that you run already, such as Nginx, Nginx Proxy Manager or Traefik: one more file and three lines in `.env` (behind-proxy.md). It works with version 123 too, without an update.
 - Backups: the guides say how to make a recovery key with the newest version of age, which makes a kind by default that Talerino can't use. The console says so too.
 - Email: the list of outgoing emails ends after 30 days also when no other email is sent. The console says when local accounts are turned off and nobody can use the emails.
